@@ -52,6 +52,10 @@ erDiagram
 | customer_id | FK → Customer | |
 | plate | string, unique | Stored in uppercase |
 | model | string | Make, model and year |
+| body | enum, optional | `sedan`, `hatch`, `suv`, `mpv`, `pickup`. Absent means it is worked out from `model`, and a sedan when the model names nothing known |
+| color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms |
+| photo | string, optional | A data URL, resized to 360px before saving |
+| service | map, optional | Keyed by service-schedule item: `{at, km, saved, by}` for work done before the car came here or elsewhere, or `{na:true}` for a part this car does not have (a timing chain, say) |
 
 ### Work order
 | Field | Type | Notes |
@@ -135,6 +139,21 @@ erDiagram
 | price | money | Selling price |
 | supplier | FK → Supplier | |
 | image | string | Optional photo as a data URL, resized to 200px before saving |
+| zone | string, optional | Which area of the car the part is filed under on the car view. Absent means it is worked out from the name, then the category; `none` means it fits no one area |
+
+### Service schedule item
+How often a wear part is due, for the car view's Service life. Lives in
+`settings.schedule` like the labour price list does.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | string, PK | `sc1` |
+| name | string | Unique within the shop, case-insensitively |
+| zone | string | The area of the car it belongs to |
+| km | int | Due after this distance. 0 means distance does not count |
+| months | int | Due after this time. 0 means time does not count. At least one of the two is set |
+| parts | SKU[] | A job with one of these parts on it counts as doing the item |
+| services | Service id[] | Likewise for labour from the price list. A service removed from the price list stays linked, so past jobs that used it still count |
 
 ### Supplier
 | Field | Type |
@@ -212,6 +231,7 @@ and because of that, removing one is a plain delete here rather than the
     was never the shop's money.
 12. **Revenue means money received.** Anything with `payment.settled === false` is excluded from the dashboard and every report until it is confirmed. A missing `settled` counts as settled.
 11. **A new workshop is a different shape of the same object.** `blankShop()` builds one with a single owner, no jobs or customers, counters from 1001, and optionally the sample catalogue at zero stock.
+12. **Service life is derived, never stored.** The share used is worked out on every view from the jobs, their mileage and dates, the schedule and the car's own records. Changing the schedule changes every car at once.
 
 ### Settings
 

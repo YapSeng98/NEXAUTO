@@ -55,7 +55,10 @@ function app(storage,opts={}){
 // scope are shared by later checks, so they sit below the mark and survive.
 const OPEN=[];
 function T(name,fn){const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
-function S(n){section=n;}
+// A section's shared windows are done with once the next section starts. Left
+// open, every section's window lived to the end of the run and the suite ran
+// out of memory as it grew.
+function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;}
 
 // ============ 1. CHECK-IN ============
 S('1 Check-in');
@@ -200,8 +203,8 @@ T('Technician: customer history hides other techs\' jobs',()=>{a.click('[data-ac
 T('Technician: follow-ups and purchase hidden',()=>{a.click('[data-action="close-panel"]');a.go('dashboard');return !a.$('#v-dashboard').textContent.includes('Follow-ups')&&!vis(a.$('[data-action="new-po"]'));});
 // The card is left out of the markup, not hidden: a hidden one still holds its
 // grid track open and stranded the pipeline at half width.
-T('And the pipeline is not left stranded in a half-width grid',()=>{a.go('dashboard');const g=a.$('#v-dashboard .grid-2');const one=a.$('#v-dashboard .grid-1');return !g&&!!one&&one.children.length===1;});
-T('An advisor still gets both cards side by side',()=>{const c=app(null,{anon:true});c.login('priya.nair','advisor123');c.go('dashboard');const g=c.$('#v-dashboard .grid-2');return !!g&&g.children.length===2&&c.$('#v-dashboard').textContent.includes('Follow-ups');});
+T('And the pipeline is not left stranded in a half-width grid',()=>{a.go('dashboard');const g=a.$('#v-dashboard .dash-cols');return !!g&&!g.classList.contains('two')&&!a.$('#v-dashboard .dash-side')&&g.children.length===1;});
+T('An advisor still gets both columns side by side',()=>{const c=app(null,{anon:true});c.login('priya.nair','advisor123');c.go('dashboard');const g=c.$('#v-dashboard .dash-cols.two');return !!g&&g.children.length===2&&c.$('#v-dashboard .dash-side').textContent.includes('Follow-ups');});
 T('No script errors',()=>a.errs.length===0);}
 
 // ============ 9. USERS ============
@@ -979,6 +982,125 @@ T('The details are escaped, not rendered as markup',()=>{const b=app();gen(b);b.
 T('A manager cannot change them, only the owner',()=>{const m=as('joanne.lim','manager123');m.go('settings');m.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="shop-details"></button>');m.click('#x');return m.toast().includes('owner')&&!m.modalOpen();});
 T('A new workshop starts with no details of the demo shop',()=>{const b=app();return b.db().settings.shop.address!=='';});
 T('No script errors',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('phone').value='6000';b.submit();return b.errs.length===0;});
+}
+
+// ============ 48. CAR VIEW ============
+// The 3D layer needs WebGL, which jsdom does not have; everything it shows is
+// also in the list beside it, and that is what these checks read.
+S('48 Car view');
+{
+const side=b=>b.$('#carSide').textContent;
+const row=(b,z)=>b.$(`#carSide .car-zone[data-zone="${z}"]`);
+const pick=(b,z)=>b.click(`#carSide .car-zone[data-zone="${z}"]`);
+const mode=(b,m)=>b.click(`[data-action="car-mode"][data-m="${m}"]`);
+const fromJob=(b,id)=>{b.openOrder(id);b.tab('inspection');b.click('[data-action="car-view-job"]');};
+T('It is on the sidebar, and kept off the phone\'s full tab bar',()=>{const b=app();return !!b.$('#sideNav [data-view="car"]')&&!b.$('#bottomNav [data-view="car"]')&&b.$$('#bottomNav button').length===7;});
+T('It opens on a car in the workshop whose inspection has begun',()=>{const b=app();b.go('car');return b.$('.car-top .chip.active').textContent==='Inspection'&&side(b).includes('SGP 2210 C')&&side(b).includes('WO-1046');});
+T('A job\'s inspection tab leads to that job on the car',()=>{const b=app();fromJob(b,'WO-1043');return b.$('#v-car').classList.contains('active')&&side(b).includes('SGP 4021 A')&&b.$('#carCar').value==='v1';});
+T('Each area takes the worst result of its checklist points',()=>{const b=app();fromJob(b,'WO-1043');return row(b,'brakes').dataset.status==='problem'&&row(b,'tyres').dataset.status==='attention'&&row(b,'engine').dataset.status==='good';});
+T('The finding\'s note is what the area says',()=>{const b=app();fromJob(b,'WO-1043');return row(b,'brakes').textContent.includes('Front pads at 2mm');});
+T('Air-con and wipers land in the cabin and the glass',()=>{const b=app();fromJob(b,'WO-1044');return row(b,'cabin').dataset.status==='problem'&&row(b,'glass').dataset.status==='good';});
+T('Points not yet checked show as not checked, not as good',()=>{const b=app();fromJob(b,'WO-1046');return row(b,'tyres').dataset.status==='attention'&&row(b,'lights').dataset.status==='unchecked';});
+T('A quote line raised from a finding sits in that finding\'s area, whatever it is called',()=>{const b=app();b.openOrder('WO-1043');b.tab('items');b.click('[data-action="add-labor"][data-finding="1"]');b.F('service').value='__custom';b.F('name').value='Fix it';b.F('price').value='10';b.submit();b.tab('inspection');b.click('[data-action="car-view-job"]');pick(b,'brakes');return side(b).includes('Fix it')&&side(b).includes('On the quote');});
+T('A checklist point that names no area is listed, never dropped',()=>{const s=app();const db=s.db();db.orders.find(o=>o.id==='WO-1047').inspection.push({name:'Spare key handed over',status:'good',note:''});const b=app({[DBKEY]:JSON.stringify(db)});fromJob(b,'WO-1047');return !!row(b,'other')&&row(b,'other').textContent.includes('Other checks');});
+T('Picking an area shows its points, then steps back out',()=>{const b=app();fromJob(b,'WO-1043');pick(b,'brakes');const inn=side(b).includes('Brake pads and discs')&&!!b.$('#carSide [data-action="car-zone"][data-zone=""]');b.click('#carSide [data-action="car-zone"][data-zone=""]');return inn&&!!row(b,'engine');});
+T('Escape steps back out of an area',()=>{const b=app();fromJob(b,'WO-1043');pick(b,'brakes');b.d.dispatchEvent(new b.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return !!row(b,'brakes');});
+T('Next and previous walk round the areas',()=>{const b=app();fromJob(b,'WO-1043');pick(b,'engine');b.click('[data-action="car-step"][data-d="1"]');const a=b.$('#carSide h2').textContent;b.click('[data-action="car-step"][data-d="-1"]');b.click('[data-action="car-step"][data-d="-1"]');return a==='Brakes'&&b.$('#carSide h2').textContent==='Underbody and exhaust';});
+T('Open job opens it on the tab the area needs',()=>{const b=app();fromJob(b,'WO-1043');pick(b,'brakes');b.click('#carSide .car-open');return b.$('#panel').classList.contains('open')&&b.$('.tab.active').dataset.tab==='items';});
+T('Marking the checklist behind the panel repaints the car',()=>{const b=app();fromJob(b,'WO-1046');b.click('#carSide [data-action="car-open-job"]');b.click('[data-action="insp-set"][data-i="4"][data-s="problem"]');return row(b,'lights').dataset.status==='problem';});
+T('Parts in stock files each part under its area',()=>{const b=app();b.go('car');mode(b,'parts');pick(b,'brakes');const br=side(b);b.click('#carSide [data-action="car-zone"][data-zone=""]');pick(b,'engine');const en=side(b);return br.includes('Brake pad set, front')&&br.includes('Brake fluid DOT4')&&en.includes('Timing belt kit')&&en.includes('5W-30')&&en.includes('Oil filter')&&!en.includes('Cabin air filter');});
+T('An area with a part at its reorder point reads low',()=>{const b=app();b.go('car');mode(b,'parts');return row(b,'suspension').dataset.status==='low'&&row(b,'glass').dataset.status==='stocked'&&row(b,'cooling').dataset.status==='empty';});
+T('Inventory\'s button opens the parts reading',()=>{const b=app();b.go('inventory');b.click('[data-action="car-parts"]');return b.$('.car-top .chip.active').textContent==='Parts in stock';});
+T('A part pinned to an area by hand stays there',()=>{const b=app();b.go('inventory');b.click('[data-action="adjust-stock"][data-sku="WPR-STD01"]');b.F('zone').value='cabin';b.submit();b.go('car');mode(b,'parts');pick(b,'cabin');const ok=side(b).includes('Wiper blade set');return ok&&b.part('WPR-STD01').zone==='cabin';});
+T('And going back to automatic files it by name again',()=>{const b=app();b.go('inventory');b.click('[data-action="adjust-stock"][data-sku="WPR-STD01"]');b.F('zone').value='cabin';b.submit();b.click('[data-action="adjust-stock"][data-sku="WPR-STD01"]');b.F('zone').value='';b.submit();return !('zone' in b.part('WPR-STD01'));});
+T('A new part can be placed when it is added',()=>{const b=app();b.go('inventory');b.click('[data-action="new-part"]');b.F('name').value='Mystery widget';b.F('sku').value='MYS-1';b.F('price').value='5';b.F('zone').value='underbody';b.submit();return b.part('MYS-1').zone==='underbody';});
+T('A technician sees only cars on their own jobs',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.go('car');const opts=b.$$('#carCar option').map(o=>o.textContent);return opts.length>0&&opts.every(t=>/WO-104[347]/.test(t));});
+T('And no prices, while still seeing the parts',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.go('car');mode(b,'parts');pick(b,'brakes');return b.d.documentElement.dataset.canPrice==='0'&&b.$$('#carSide .amt').every(e=>e.hasAttribute('data-price'))&&side(b).includes('Brake pad set');});
+T('Signing out forgets the car for the next person',()=>{const b=app(null,{anon:true});b.login('alex.tan','owner123');fromJob(b,'WO-1046');b.signOut();b.login('marcus.lee','tech123');b.go('car');return b.$('#carCar').value!=='v3'&&!side(b).includes('SGP 2210 C');});
+T('Looking never changes a job',()=>{const b=app();const before=JSON.stringify(b.db().orders);b.go('car');['inspection','life','parts'].forEach(m=>{mode(b,m);[0,1,2].forEach(i=>{const r=b.$$('#carSide .car-zone')[i];if(!r)return;b.click(r);b.click('#carSide [data-action="car-zone"][data-zone=""]');});});b.click('[data-action="car-xray"]');return JSON.stringify(b.db().orders)===before;});
+T('The 3D engine is fetched only here, pinned and integrity-checked',()=>{const b=app();const none=!b.$('script[src*="three"]');b.go('car');const s=b.$('script[src*="three@0.149.0"]');return none&&!!s&&s.integrity.startsWith('sha384-')&&s.crossOrigin==='anonymous';});
+T('Until it arrives the stage says so, and the list already works',()=>{const b=app();b.go('car');return b.$('#carMsg').textContent.includes('Loading')&&!b.$('#carStage').classList.contains('ready')&&!!row(b,'engine');});
+T('X-ray is a toggle that says which way it is',()=>{const b=app();b.go('car');const a=b.$('#carXray').getAttribute('aria-pressed');b.click('#carXray');return a==='true'&&b.$('#carXray').getAttribute('aria-pressed')==='false';});
+T('No script errors',()=>{const b=app();b.go('car');mode(b,'parts');mode(b,'life');pick(b,'engine');return b.errs.length===0;});
+}
+
+// ============ 49. SERVICE LIFE ============
+// A car built here with known check-ins, so every figure has one right answer.
+S('49 Service life');
+{
+const DAY=86400000;
+const life=(mut)=>{const db=app().db(),now=Date.now();
+  db.customers.push({id:'cz',name:'Test Owner',phone:'9000 0001',tier:'Standard',vehicles:[{id:'vz',plate:'TST 1 A',model:'Honda Jazz 2018'}]});
+  const job=(id,km,ago,items,stage='completed',approved=true)=>({id,customerId:'cz',vehicleId:'vz',stage,advisorId:'s3',technicianId:'s4',mileage:km,complaint:'',createdAt:new Date(now-ago*DAY).toISOString(),stageSince:new Date(now-ago*DAY).toISOString(),
+    inspection:[],quoteStatus:stage==='declined'?'rejected':'approved',workDone:stage==='completed'||stage==='awaiting-payment',discount:0,
+    items:items.map((x,i)=>Object.assign({id:'zi'+id+i,qty:1,price:1,cost:0,approved:stage!=='declined'&&approved},x)),
+    payment:stage==='completed'?{method:'Card',amount:1,paidAt:new Date(now-ago*DAY).toISOString()}:null,log:[],remarks:[]});
+  db.orders.push(job('WO-9001',50000,400,[{type:'part',sku:'OIL-5W30',name:'oil'}]));
+  db.orders.push(job('WO-9002',58000,100,[{type:'part',sku:'BRK-PADF1',name:'pads'}]));
+  if(mut) mut(db,job);
+  const b=app({[DBKEY]:JSON.stringify(db)});
+  b.d.body.insertAdjacentHTML('beforeend','<button id="zgo" data-action="car-view-veh" data-id="vz"></button>');b.click('#zgo');return b;};
+const row=(b,z)=>b.$(`#carSide .car-zone[data-zone="${z}"]`);
+const open=(b,z)=>{b.click(`#carSide .car-zone[data-zone="${z}"]`);return b.$('#carSide').textContent;};
+const item=(b,name)=>b.$$('#carSide .car-life').find(e=>e.querySelector('b').textContent===name);
+T('A customer\'s car opens on Service life',()=>{const b=life();return b.$('.car-top .chip.active').textContent==='Service life'&&b.$('#carSide').textContent.includes('TST 1 A');});
+T('The mileage used is the highest reading on record',()=>{const b=life();return b.$('#carSide .car-intro').textContent.includes('58,000 km');});
+T('Distance is measured from the last time the work was done',()=>{const b=life();open(b,'engine');return item(b,'Engine oil and filter').textContent.includes('8,000 km of 10,000 km');});
+T('Whichever comes first: time makes the oil overdue before distance does',()=>{const b=life();const r=row(b,'engine').dataset.status;open(b,'engine');const t=item(b,'Engine oil and filter');const pct=Number(t.querySelector('.badge').textContent.replace('%',''));return r==='overdue'&&pct>=100&&t.textContent.includes('Was due');});
+T('Work done at the last visit reads 0%',()=>{const b=life();open(b,'brakes');return item(b,'Brake pads').querySelector('.badge').textContent==='0%';});
+T('Nothing on record reads No record, never a made-up figure',()=>{const b=life();open(b,'engine');const t=item(b,'Timing belt');return t.querySelector('.badge').textContent==='No record'&&!/\d+%/.test(t.querySelector('.badge').textContent);});
+T('An area with nothing known outranks one that is fine',()=>{const b=life();return row(b,'brakes').dataset.status==='unknown';});
+T('An area with nothing scheduled says so',()=>{const b=life();return row(b,'lights').dataset.status==='none'&&row(b,'lights').textContent.includes('Nothing on the schedule');});
+T('Past one full interval with no record, it says the part has fallen due',()=>{const b=life(db=>{db.orders.find(o=>o.id==='WO-9002').mileage=212000;});open(b,'engine');return item(b,'Timing belt').textContent.includes('at least 2 times since new');});
+T('A declined job does not count as doing the work',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,50,[{type:'part',sku:'OIL-5W30',name:'oil'}],'declined'));});open(b,'engine');return item(b,'Engine oil and filter').textContent.includes('9,000 km of 10,000 km');});
+T('But its check-in still counts as a mileage reading',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,50,[],'declined'));});return b.$('#carSide .car-intro').textContent.includes('59,000 km');});
+T('Extra work the customer never approved does not count',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,10,[{type:'part',sku:'OIL-5W30',name:'oil'}],'awaiting-payment',false));});open(b,'engine');return item(b,'Engine oil and filter').textContent.includes('9,000 km of 10,000 km');});
+T('Work finished but not yet paid for does count',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,10,[{type:'part',sku:'OIL-5W30',name:'oil'}],'awaiting-payment'));});open(b,'engine');return item(b,'Engine oil and filter').textContent.includes('0 km of 10,000 km');});
+T('Work on the job in the workshop is flagged, not counted until done',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',60000,1,[{type:'part',sku:'OIL-5W30',name:'oil'}],'in-service',false));});open(b,'engine');const t=item(b,'Engine oil and filter').textContent;return t.includes("On this job's quote")&&t.includes('10,000 km of 10,000 km');});
+T('A service from the price list counts as well as a part',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',58000,5,[{type:'labor',sku:'',service:'sv10',name:'Timing belt replacement'}]));});open(b,'engine');return item(b,'Timing belt').querySelector('.badge').textContent==='0%';});
+T('Work done elsewhere can be recorded, and is used',()=>{const b=life();open(b,'engine');b.click('[data-action="life-record"][data-item="sc9"]');const m=new Date();m.setMonth(m.getMonth()-24);b.F('km').value='30000';b.F('month').value=m.toISOString().slice(0,7);b.submit();const t=item(b,'Timing belt').textContent;return !b.modalOpen()&&t.includes('done elsewhere')&&t.includes('28,000 km of 100,000 km')&&b.db().customers.find(c=>c.id==='cz').vehicles[0].service.sc9.km===30000;});
+T('A distance item needs the odometer reading',()=>{const b=life();open(b,'engine');b.click('[data-action="life-record"][data-item="sc9"]');b.F('month').value='2024-01';b.submit();return b.modalOpen()&&b.err().includes('odometer');});
+T('A record cannot contradict a later reading',()=>{const b=life();open(b,'engine');b.click('[data-action="life-record"][data-item="sc9"]');const m=new Date();m.setMonth(m.getMonth()-6);b.F('km').value='70000';b.F('month').value=m.toISOString().slice(0,7);b.submit();return b.modalOpen()&&b.err().includes('higher than');});
+T('Or an earlier one',()=>{const b=life();open(b,'engine');b.click('[data-action="life-record"][data-item="sc9"]');const m=new Date();m.setMonth(m.getMonth()-2);b.F('km').value='40000';b.F('month').value=m.toISOString().slice(0,7);b.submit();return b.modalOpen()&&b.err().includes('lower than');});
+T('Or be in the future',()=>{const b=life();open(b,'battery');b.click('[data-action="life-record"][data-item="sc6"]');const m=new Date();m.setMonth(m.getMonth()+2);b.F('month').value=m.toISOString().slice(0,7);b.submit();return b.modalOpen()&&b.err().includes('not happened');});
+T('A later job here takes over from an older record',()=>{const b=life();open(b,'brakes');b.click('[data-action="life-record"][data-item="sc2"]');b.F('km').value='10000';b.F('month').value='2023-01';b.submit();return item(b,'Brake pads').querySelector('.badge').textContent==='0%';});
+T('A time-only item needs no odometer',()=>{const b=life();open(b,'battery');b.click('[data-action="life-record"][data-item="sc6"]');const m=new Date();m.setMonth(m.getMonth()-18);b.F('month').value=m.toISOString().slice(0,7);b.submit();const pct=Number(item(b,'Battery').querySelector('.badge').textContent.replace('%',''));return !b.modalOpen()&&pct>=47&&pct<=53;});
+T('Not on this car takes an item out of the reckoning, and can be undone',()=>{const b=life();open(b,'battery');b.click('[data-action="life-na"][data-item="sc6"][data-on="1"]');b.click('#carSide [data-action="car-zone"][data-zone=""]');const na=row(b,'battery').dataset.status;open(b,'battery');b.click('[data-action="life-na"][data-item="sc6"][data-on="0"]');b.click('#carSide [data-action="car-zone"][data-zone=""]');return na==='na'&&row(b,'battery').dataset.status==='unknown';});
+T('Due soon starts where the shop says',()=>{const mk=()=>life((db,job)=>{db.orders.push(job('WO-9003',42000,30,[{type:'part',sku:'FLT-CAB01',name:'cabin'}]));});const a=mk();const was=row(a,'cabin').dataset.status;open(a,'cabin');const pct=item(a,'Cabin air filter').querySelector('.badge').textContent;
+  const b=mk();b.setTab('timing');b.click('[data-action="timing-edit"][data-g="4"]');b.F('serviceSoon').value='85';b.submit();b.d.body.insertAdjacentHTML('beforeend','<button id="zgo2" data-action="car-view-veh" data-id="vz"></button>');b.click('#zgo2');return was==='soon'&&pct==='80%'&&row(b,'cabin').dataset.status==='ok';});
+T('A due-soon line of 100 or more is refused',()=>{const b=app();b.setTab('timing');b.click('[data-action="timing-edit"][data-g="4"]');b.F('serviceSoon').value='100';b.submit();return b.modalOpen()&&b.err().includes('at most 99');});
+T('Changing the schedule changes the figures',()=>{const b=life();b.setTab('lists');b.click('[data-action="sched-edit"][data-id="sc1"]');b.F('km').value='20000';b.F('months').value='';b.submit();b.d.body.insertAdjacentHTML('beforeend','<button id="zgo2" data-action="car-view-veh" data-id="vz"></button>');b.click('#zgo2');open(b,'engine');return item(b,'Engine oil and filter').querySelector('.badge').textContent==='40%';});
+T('A schedule item needs a distance or a time',()=>{const b=app();b.setTab('lists');b.click('[data-action="sched-add"]');b.F('name').value='Spark plugs';b.submit();return b.modalOpen()&&b.err().includes('distance, a time');});
+T('An item linked to nothing is flagged, since no job can ever do it',()=>{const b=app();b.setTab('lists');b.click('[data-action="sched-add"]');b.F('name').value='Spark plugs';b.F('km').value='40000';b.submit();const r=b.$$('#v-settings .line').find(l=>l.textContent.includes('Spark plugs'));return !!r&&r.textContent.includes('Not linked');});
+T('Two items cannot share a name',()=>{const b=app();b.setTab('lists');b.click('[data-action="sched-add"]');b.F('name').value='battery';b.F('months').value='36';b.submit();return b.modalOpen()&&b.err().includes('already');});
+T('Only owners and managers change the schedule',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.go('settings');b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="sched-add"></button>');b.click('#x');return !b.modalOpen()&&b.toast().includes('owner or manager');});
+T('A new workshop without the sample parts keeps the intervals but no links',()=>{const b=app(null,{anon:true});b.click('[data-action="setup-shop"]');b.F('shop').value='Ah Seng Motors';b.F('owner').value='Ah Seng';b.F('username').value='ah.seng';b.F('password').value='ahseng123';b.F('confirm').value='ahseng123';b.F('catalogue').checked=false;b.submit();const s=b.db().settings.schedule;return s.length===10&&s.every(x=>!x.parts.length&&!x.services.length);});
+T('No script errors',()=>{const b=life();['engine','brakes','battery','tyres'].forEach(z=>{open(b,z);b.click('#carSide [data-action="car-zone"][data-zone=""]');});return b.errs.length===0;});
+}
+
+// ============ 50. THE CUSTOMER'S CAR ============
+S('50 The customer\'s car');
+{
+const go=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="g${vid}" data-action="car-view-veh" data-id="${vid}"></button>`);b.click('#g'+vid);};
+const edit=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="e${vid}" data-action="veh-edit" data-id="${vid}"></button>`);b.click('#e'+vid);};
+T('The body shape is worked out from the model',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');const t=b.$('#panelBody').textContent;return t.includes('Mazda 3 2018Sedan')&&t.includes('Mazda CX-5 2021SUV');});
+T('Common nameplates map to the right shape',()=>{const b=app();const db=b.db();const models=[['Honda Jazz 2017','Hatchback'],['Toyota Hilux 2020','Pickup'],['Toyota Alphard 2019','MPV'],['BMW X5 2021','SUV'],['Volkswagen Golf 2018','Hatchback'],['Toyota Corolla 2018','Sedan'],['Mercedes C180 2019','Sedan']];
+  db.customers.push({id:'cq',name:'Q',phone:'9000 0002',tier:'Standard',vehicles:models.map((m,i)=>({id:'vq'+i,plate:'Q '+i,model:m[0]}))});const c=app({[DBKEY]:JSON.stringify(db)});c.go('customers');c.click('[data-action="open-customer"][data-id="cq"]');
+  const lines=c.$$('#panelBody .line');return models.every((m,i)=>lines[i].textContent.includes(m[0]+m[1]));});
+T('Each car on the customer page opens on the car view',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="car-view-veh"][data-id="v8"]');return b.$('#v-car').classList.contains('active')&&!b.$('#panel').classList.contains('open')&&b.$('#carSide').textContent.includes('SGP 9034 H')&&b.$('#carSide').textContent.includes('SUV');});
+T('A car with no visits has no inspection to show, and says so',()=>{const b=app();go(b,'v8');b.click('[data-action="car-mode"][data-m="inspection"]');return b.$('#carSide').textContent.includes('no visits on record');});
+T('Shape, paint and photo can be set on the car',()=>{const b=app();edit(b,'v8');b.F('body').value='mpv';b.F('color').value='#a3231d';b.F('image').value=PNG;b.submit();const v=b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8');return !b.modalOpen()&&v.body==='mpv'&&v.color==='#A3231D'&&v.photo===PNG;});
+T('The chosen shape wins over the model name',()=>{const b=app();edit(b,'v8');b.F('body').value='pickup';b.submit();go(b,'v8');return b.$('#carSide').textContent.includes('Pickup');});
+T('And clearing it goes back to the model',()=>{const b=app();edit(b,'v8');b.F('body').value='mpv';b.submit();edit(b,'v8');b.F('body').value='';b.submit();return !('body' in b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8'));});
+T('A swatch sets the colour, and Not set clears it',()=>{const b=app();edit(b,'v8');b.click('[data-action="veh-color"][data-c="#1F4C8C"]');const a=b.F('color').value;b.click('[data-action="veh-color"][data-c=""]');return a==='#1F4C8C'&&b.F('color').value==='';});
+T('Only a real colour is saved',()=>{const b=app();edit(b,'v8');b.F('color').value='red';b.submit();return b.modalOpen()&&b.err().includes('colour');});
+T('The photo field takes a picture with the camera',()=>{const b=app();edit(b,'v8');const f=b.$('#imgFile');return f.getAttribute('capture')==='environment'&&b.$('[data-action="pick-image"]').textContent==='Take photo';});
+T('Part photos still choose from the library',()=>{const b=app();b.go('inventory');b.click('[data-action="new-part"]');return !b.$('#imgFile').hasAttribute('capture')&&b.$('[data-action="pick-image"]').textContent==='Choose photo';});
+T('The photo shows beside the car',()=>{const b=app();edit(b,'v8');b.F('image').value=PNG;b.submit();go(b,'v8');return b.$('#carSide img.car-photo').getAttribute('src')===PNG;});
+T('A technician can photograph a car on their job',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');edit(b,'v1');return b.modalOpen()&&b.$('#modalTitle').textContent==='Car details';});
+T('Without check-in rights the details stay shut',()=>{const s=app();const db=s.db();db.settings.perms={technician:{checkin:false}};const b=app({[DBKEY]:JSON.stringify(db)},{anon:true});b.login('marcus.lee','tech123');edit(b,'v1');return !b.modalOpen();});
+T('Other customers\' cars stay out of a technician\'s car view',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');go(b,'v8');return !b.$('#carSide').textContent.includes('SGP 9034 H');});
+T('No script errors',()=>{const b=app();edit(b,'v8');b.F('body').value='suv';b.submit();go(b,'v8');return b.errs.length===0;});
 }
 
 // ============ REPORT ============

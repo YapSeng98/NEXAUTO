@@ -187,6 +187,27 @@ customer, under whatever name the shop uses (GST, SST, VAT).
 Profit and margin are worked out on the amount **before** tax, because the tax
 was never the shop's money to keep.
 
+## 3c. Service life
+
+The car view's **Service life** shows, for one car, how much of each scheduled
+wear part's interval has been used. The schedule is the shop's own, in
+**Settings → Lists**; the defaults are generic and meant to be changed.
+
+| Question | Answer |
+|---|---|
+| What is the car's mileage? | The highest odometer reading on record: any check-in, declined jobs included, or a record of work done elsewhere. With no job open and the last reading over 30 days old, the page says the real figure is higher |
+| When was a part last done? | The latest job for this car whose work was done — **Completed** or **Awaiting payment** — with an approved line for a part or service linked to the item. A declined job, or extra work the customer never approved, does not count |
+| And if it was done elsewhere? | Staff record the month and, for a distance item, the odometer. It counts when it is more recent than any job here; a later job here takes over. A record that contradicts a reading before or after it is refused |
+| How is the share worked out? | Distance used ÷ interval, and time used ÷ interval, and the larger of the two — whichever comes first. Time is measured to the calendar date the item falls due |
+| What colour is it? | Red at 100% or more. Amber from the shop's warning line (80% unless changed in **Settings → Timing**). Green below that |
+| What if nothing is on record? | **No record** — never a percentage. If the car is past a full interval, it says the part has fallen due at least that many times since new, and suggests asking |
+| A part the car does not have? | **Not on this car** takes the item out of that car's reckoning, and can be undone |
+| What about the job in the workshop now? | Its lines are flagged **On this job's quote**, and count once the work is done |
+
+Each area of the car takes its worst item: overdue, then due soon, then no
+record, then fine. "No record" outranks fine on purpose: a part nobody can vouch
+for is worth a question. An area with nothing scheduled says so.
+
 ## 4. Follow-ups
 
 | Type | Created when | Due |

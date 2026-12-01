@@ -693,6 +693,196 @@ html[data-authed="0"] .login-screen{display:block;padding:0;}
 
 /* Cards hug their content instead of stretching to match the tallest one. */
 .grid-2{align-items:start;}
+
+/* ================= v0.26 layout + phone-first pass =================
+   The content column stopped at 1280px and sat against the sidebar, so a
+   wide monitor showed a dead strip down the right. It now grows further and
+   centres, and the dashboard fills that width with a second column. */
+.content{max-width:1600px;margin-inline:auto;}
+
+.dash-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px;}
+.dash-col{display:flex;flex-direction:column;gap:16px;min-width:0;}
+.dash-col > .card + .card{margin-top:0;}
+@media (min-width:1200px){.dash-cols.two{grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);}}
+
+.attn-row + .attn-row{margin-top:8px;}
+.attn-meta{font-size:12px;color:var(--text-muted);}
+/* Book is the follow-up's real next step, so it carries the colour and Done stays quiet */
+.opp .acts .btn:not(.ghost){background:var(--green-light);color:var(--green-dark);border-color:color-mix(in srgb, var(--green) 30%, transparent);}
+
+/* Phone first: this is the screen a service advisor has in their hand on
+   the floor, so the actions sit in one thumb-width row and the work that is
+   stuck is reachable without scrolling past a wall of cards. */
+@media (max-width:767px){
+  .content{padding-top:14px;}
+
+  /* four shortcuts in one row, icon over label, like an app launcher */
+  .quick-actions{grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px;margin-bottom:12px;}
+  .qa-btn{flex-direction:column;justify-content:center;gap:6px;min-height:78px;padding:10px 4px;font-size:12px;line-height:1.2;text-align:center;}
+  .qa-btn .ico{width:34px;height:34px;flex-basis:auto;}
+
+  /* KPIs: always two across, tighter so four fit in one glance */
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px;}
+  .kpi{padding:12px 14px;}
+  .kpi .label{margin-bottom:4px;}
+  .kpi .value{font-size:24px;}
+  .kpi .foot{margin-top:4px;}
+  .kpi.hero::after{width:80px;height:80px;right:-24px;top:-24px;}
+
+  .dash-cols,.dash-col{gap:12px;}
+
+  /* stuck jobs: the name gets the full width, the age and order number
+     move to a line of their own underneath */
+  .attn-row{flex-direction:column;align-items:stretch;gap:8px;}
+  .attn-row .row-end{flex-direction:row;align-items:center;justify-content:space-between;text-align:left;gap:8px;}
+
+  /* follow-ups: text first, then two full-width buttons that are easy to hit */
+  .opp{flex-direction:column;align-items:stretch;gap:10px;}
+  .opp .acts{gap:8px;}
+  .opp .acts .btn{flex:1;}
+  .opp .acts .btn.ghost{border-color:var(--border-strong);}
+}
+/* ================= v0.27 car view =================
+   The stage is a lit studio built from the canvas tokens, so it follows light
+   and dark without its own palette. Status colours are the app's own red,
+   amber and green; the pins and the list use the same dot, so the car and the
+   list read as one thing. */
+.car-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+.car-top .chips{margin-bottom:0;}
+.car-job{width:auto;flex:0 1 420px;min-width:0;}
+.car-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;}
+@media (min-width:1100px){.car-layout{grid-template-columns:minmax(0,1fr) 380px;}}
+
+.car-stage{position:relative;height:clamp(320px,54vh,500px);border-radius:var(--radius);overflow:hidden;isolation:isolate;
+  border:1px solid var(--border);box-shadow:var(--shadow-card);
+  background:radial-gradient(120% 85% at 50% 22%, var(--surface) 0%, color-mix(in srgb, var(--surface-2) 70%, var(--canvas)) 58%, color-mix(in srgb, var(--canvas) 80%, var(--border)) 100%);}
+@media (min-width:1100px){.car-stage{height:calc(100dvh - 190px);min-height:460px;max-height:760px;position:sticky;top:92px;}}
+.car-stage:focus-visible{outline:2px solid var(--green);outline-offset:2px;}
+.car-canvas{position:absolute;inset:0;}
+.car-canvas canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;}
+.car-canvas canvas:active{cursor:grabbing;}
+
+.car-pins{position:absolute;inset:0;pointer-events:none;z-index:1;}
+.car-pin{position:absolute;left:0;top:0;margin:-11px 0 0 -11px;pointer-events:auto;display:flex;align-items:center;gap:6px;
+  padding:4px 10px 4px 4px;border-radius:99px;border:1px solid var(--border);font-size:11.5px;font-weight:600;line-height:1.1;white-space:nowrap;
+  color:var(--text-primary);background:color-mix(in srgb, var(--surface) 86%, transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:0 2px 10px -4px rgba(16,24,18,.35);transform:translate(-9999px,0);transition:opacity .18s ease, background .15s ease, color .15s ease;}
+.car-pin i{width:12px;height:12px;border-radius:50%;flex:0 0 12px;background:var(--text-muted);box-shadow:0 0 0 2px var(--surface);}
+.car-pin:hover,.car-pin.hover{border-color:var(--border-strong);background:var(--surface);}
+.car-pin.on{background:var(--text-primary);color:var(--surface);border-color:var(--text-primary);z-index:2;}
+.car-pin{padding:4px;}
+.car-pin span{display:none;}
+.car-pin.flag,.car-pin.on,.car-pin:hover,.car-pin.hover{padding-right:10px;}
+.car-pin.flag span,.car-pin.on span,.car-pin:hover span,.car-pin.hover span{display:inline;}
+.car-pin:hover,.car-pin.hover{z-index:3;}
+.car-pin.on i{box-shadow:0 0 0 2px var(--text-primary);}
+.car-pin.behind{opacity:.38;}
+.car-pin.behind:hover,.car-pin.behind.on{opacity:1;}
+.car-pin.s-problem i,.car-pin.s-low i,.car-pin.s-overdue i,.dot.s-problem,.dot.s-low,.dot.s-overdue{background:var(--red);}
+.car-pin.s-attention i,.car-pin.s-soon i,.dot.s-attention,.dot.s-soon{background:var(--amber);}
+.car-pin.s-good i,.car-pin.s-ok i,.car-pin.s-stocked i,.dot.s-good,.dot.s-ok,.dot.s-stocked{background:var(--green);}
+.car-pin.s-unchecked i,.car-pin.s-none i,.car-pin.s-empty i,.car-pin.s-unknown i,.car-pin.s-na i,.dot.s-unchecked,.dot.s-none,.dot.s-empty,.dot.s-unknown,.dot.s-na{background:transparent;box-shadow:inset 0 0 0 2px var(--text-muted);}
+.car-pin.s-unchecked i,.car-pin.s-none i,.car-pin.s-empty i,.car-pin.s-unknown i,.car-pin.s-na i{box-shadow:inset 0 0 0 2px var(--text-muted),0 0 0 2px var(--surface);}
+.car-pin.s-problem i,.car-pin.s-low i,.car-pin.s-overdue i{animation:carPing 1.8s ease-out infinite;}
+@keyframes carPing{0%{box-shadow:0 0 0 2px var(--surface),0 0 0 2px color-mix(in srgb, var(--red) 60%, transparent);}100%{box-shadow:0 0 0 2px var(--surface),0 0 0 11px transparent;}}
+.car-pin.s-none,.car-pin.s-empty,.car-pin.s-na{opacity:.7;}
+
+.car-hud{position:absolute;top:12px;right:12px;display:flex;gap:6px;z-index:2;}
+.car-hud button{height:34px;min-width:34px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;
+  border:1px solid var(--border);background:color-mix(in srgb, var(--surface) 88%, transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  color:var(--text-secondary);font-size:12.5px;font-weight:600;box-shadow:var(--shadow-sm);}
+.car-hud button:hover{color:var(--text-primary);border-color:var(--border-strong);}
+.car-hud button svg{width:16px;height:16px;}
+.car-hud .car-xray[aria-pressed="true"]{background:var(--text-primary);border-color:var(--text-primary);color:var(--surface);}
+.car-tip{position:absolute;top:14px;left:14px;margin:0;font-size:12px;color:var(--text-muted);z-index:1;transition:opacity .4s ease;pointer-events:none;}
+.car-tip.gone{opacity:0;}
+.car-legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;border-radius:99px;z-index:1;
+  font-size:11.5px;color:var(--text-secondary);background:color-mix(in srgb, var(--surface) 80%, transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+.car-legend span{display:inline-flex;align-items:center;gap:6px;}
+.car-legend .dot{width:9px;height:9px;}
+.car-stage:not(.ready) .car-pins,.car-stage:not(.ready) .car-hud,.car-stage:not(.ready) .car-tip{display:none;}
+.car-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:13px;color:var(--text-secondary);line-height:1.6;}
+.car-msg[hidden]{display:none;}
+.car-spin{display:block;width:22px;height:22px;margin:0 auto 10px;border-radius:50%;border:2px solid var(--border-strong);border-top-color:var(--green);animation:carSpin .8s linear infinite;}
+@keyframes carSpin{to{transform:rotate(360deg);}}
+
+.car-intro,.car-why{font-size:12.5px;color:var(--text-secondary);margin:0 0 10px;line-height:1.5;}
+.car-why{margin:14px 0 0;color:var(--text-muted);}
+.car-zones{display:flex;flex-direction:column;}
+.car-zone{display:flex;align-items:center;gap:12px;width:100%;padding:11px 8px;margin:0;border:none;border-bottom:1px solid var(--border);background:none;text-align:left;border-radius:0;transition:background .12s ease;}
+.car-zone:last-child{border-bottom:none;}
+.car-zone:hover{background:var(--surface-2);}
+.car-zone .txt{flex:1;min-width:0;}
+.car-zone .nm{display:block;font-size:13.5px;font-weight:600;}
+.car-zone .meta{display:block;font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.car-zone > svg{width:16px;height:16px;flex:0 0 16px;color:var(--text-muted);}
+.car-zone.quiet .nm{color:var(--text-secondary);font-weight:500;}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:0 0 10px;}
+.car-jobhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;}
+.car-jobhead .title{margin:0 0 4px;font-weight:600;}
+.car-jobhead .sub{margin:0;font-size:12.5px;color:var(--text-secondary);}
+.car-detail-nav{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 8px;}
+.car-detail-nav .link-btn{display:inline-flex;align-items:center;gap:2px;}
+.car-detail-nav .link-btn svg{width:15px;height:15px;}
+.car-detail-nav .icon-btn svg{width:18px;height:18px;}
+.car-part .l{display:flex;align-items:center;gap:10px;}
+.car-part-nm{min-width:0;}
+.car-part .r{flex-wrap:wrap;justify-content:flex-end;}
+.car-check{padding:10px 0;border-bottom:1px solid var(--border);}
+.car-check:last-of-type{border-bottom:none;}
+.car-check-top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.car-check-top b{font-size:13.5px;font-weight:600;}
+.car-check p{margin:4px 0 0;font-size:12.5px;color:var(--text-secondary);}
+.car-q{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;color:var(--amber);}
+.car-q.ok{color:var(--green-dark);}
+.car-open{width:100%;margin-top:14px;padding:11px;}
+.car-link svg{width:15px;height:15px;}
+@media (max-width:767px){
+  .car-job{flex:1 1 100%;}
+  /* a long car in a tall frame is mostly empty space; the list matters more here */
+  .car-stage{border-radius:var(--radius-sm);height:clamp(260px,40vh,380px);}
+  .car-pin.flag{padding-right:4px;}
+  .car-pin.flag span{display:none;}
+  .car-pin.on{padding-right:10px;}
+  .car-pin.on span{display:inline;}
+  .car-hud button{height:38px;min-width:38px;}
+  .car-hud .car-xray span{display:none;}
+  .car-tip{display:none;}
+  .car-link span{display:none;}
+  .car-zone{padding:13px 6px;}
+}
+/* the car on the stage, and the share of each interval used */
+.car-carhead{margin-bottom:12px;}
+.car-carhead-top{display:flex;align-items:center;gap:12px;}
+.car-carhead .row-main{flex:1;}
+.car-carhead .title{margin:0 0 4px;font-weight:600;}
+.car-carhead .sub{margin:0;font-size:12.5px;color:var(--text-secondary);}
+.car-carhead-acts{display:flex;gap:8px;margin-top:10px;}
+.car-carhead-acts .btn{flex:1;}
+.car-photo{width:52px;height:52px;border-radius:10px;object-fit:cover;flex:0 0 52px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text-muted);}
+.car-photo svg{width:20px;height:20px;}
+.car-photo-btn{padding:0;border:none;background:none;border-radius:10px;flex:0 0 52px;}
+.car-photo-btn:hover .car-photo{border-color:var(--border-strong);}
+.car-tally{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;}
+.car-bar{display:block;height:6px;margin-top:7px;border-radius:99px;overflow:hidden;background:color-mix(in srgb, var(--text-muted) 18%, transparent);}
+.car-bar i{display:block;height:100%;border-radius:99px;background:var(--green);}
+.car-bar.s-soon i{background:var(--amber);}
+.car-bar.s-overdue i{background:var(--red);}
+.car-bar.s-unknown i{background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 35%, transparent) 0 5px, transparent 5px 10px);}
+.car-life{padding:12px 0;border-bottom:1px solid var(--border);}
+.car-life:last-of-type{border-bottom:none;}
+.car-life-top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.car-life-top b{font-size:13.5px;font-weight:600;}
+.car-life .car-bar{height:8px;margin:8px 0 6px;}
+.car-life p{margin:4px 0 0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;}
+.car-life .car-life-head{font-size:13px;font-weight:600;color:var(--text-primary);}
+.car-life.na p,.car-life.na b{color:var(--text-muted);}
+.car-life-acts{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;}
+.sched-links{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 12px;max-height:230px;overflow-y:auto;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);}
+@media (min-width:520px){.sched-links{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.sched-links .check{padding:4px 0;color:var(--text-primary);}
+.sched-links .h{grid-column:1 / -1;font-size:11.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 2px;}
+@media (prefers-reduced-motion:reduce){.car-pin.s-problem i,.car-pin.s-low i,.car-pin.s-overdue i,.car-spin{animation:none;}}
 </style>
 </head>
 <body>
@@ -785,6 +975,7 @@ html[data-authed="0"] .login-screen{display:block;padding:0;}
       <section class="view" data-view="dashboard" id="v-dashboard"></section>
       <section class="view" data-view="orders" id="v-orders"></section>
       <section class="view" data-view="inventory" id="v-inventory"></section>
+      <section class="view" data-view="car" id="v-car"></section>
       <section class="view" data-view="customers" id="v-customers"></section>
       <section class="view" data-view="reports" id="v-reports"></section>
       <section class="view" data-view="insights" id="v-insights"></section>
@@ -869,7 +1060,13 @@ var ICON = {
   check:'<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
   cart:'<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L22 7H6"/>',
   userplus:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/>',
-  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  car:'<path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11"/><rect x="3.5" y="11" width="17" height="6" rx="2"/><path d="M6 17v2M18 17v2"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  reset:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+  minus:'<path d="M5 12h14"/>',
+  left:'<path d="M15 6l-6 6 6 6"/>',
+  right:'<path d="M9 6l6 6-6 6"/>'
 };
 function icon(name){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>'; }
 
@@ -904,7 +1101,7 @@ var DEFAULT_TIMINGS = {
   followDeclined:14, followFinding:30, followService:180, serviceKm:10000,
   ageWarn:1, ageLate:3, stockLookback:90, stockCover:45,
   sessionHours:12, maxAttempts:5, lockSeconds:60,
-  discountCap:10, quoteValidDays:14
+  discountCap:10, quoteValidDays:14, serviceSoon:80
 };
 /* What the shop charges for its own work. Parts have always come from the price
    list; labour was free text, so the same job could be quoted two different ways
@@ -921,6 +1118,25 @@ var DEFAULT_SERVICES = [
   {id:"sv9", name:"Diagnostic check", price:60, cost:15},
   {id:"sv10", name:"Timing belt replacement", price:450, cost:180}
 ];
+/* How often each wear part is due, for the car view's Service life. Generic
+   intervals, meant to be changed: the right figure is the shop's, and for many
+   parts the maker's. A part or service listed here counts as doing the item
+   when it appears on a job whose work was done. 0 means no limit that way. */
+var DEFAULT_SCHEDULE = [
+  {id:"sc1", name:"Engine oil and filter", zone:"engine", km:10000, months:12, parts:["OIL-5W30","OIL-0W20","FLT-OIL01"], services:["sv1","sv2"]},
+  {id:"sc2", name:"Brake pads", zone:"brakes", km:40000, months:0, parts:["BRK-PADF1"], services:["sv3"]},
+  {id:"sc3", name:"Brake fluid", zone:"brakes", km:40000, months:24, parts:["BRK-FLU01"], services:["sv4"]},
+  {id:"sc4", name:"Tyres", zone:"tyres", km:50000, months:60, parts:[], services:["sv6"]},
+  {id:"sc5", name:"Wheel alignment", zone:"suspension", km:20000, months:12, parts:[], services:["sv5"]},
+  {id:"sc6", name:"Battery", zone:"battery", km:0, months:36, parts:["BAT-55B24"], services:["sv7"]},
+  {id:"sc7", name:"Wiper blades", zone:"glass", km:0, months:12, parts:["WPR-STD01"], services:[]},
+  {id:"sc8", name:"Cabin air filter", zone:"cabin", km:20000, months:12, parts:["FLT-CAB01"], services:[]},
+  {id:"sc9", name:"Timing belt", zone:"engine", km:100000, months:72, parts:["BLT-TIM01"], services:["sv10"]},
+  {id:"sc10", name:"Shock absorbers", zone:"suspension", km:80000, months:0, parts:["SHK-ABS01"], services:[]}
+];
+function copySchedule(withLinks){
+  return DEFAULT_SCHEDULE.map(function(x){ return {id:x.id, name:x.name, zone:x.zone, km:x.km, months:x.months, parts:withLinks ? x.parts.slice() : [], services:withLinks ? x.services.slice() : []}; });
+}
 /* Money rules a shop sets once. Tax defaults to nothing charged, so a workshop
    that is not registered sees exactly what it saw before. */
 var DEFAULT_MONEY = {currency:"$", taxLabel:"GST", taxRate:0};
@@ -940,6 +1156,11 @@ function services(){
   return Array.isArray(v) ? v : DEFAULT_SERVICES;
 }
 function service(id){ return services().filter(function(x){ return x.id === id; })[0]; }
+// An empty schedule is a real answer too: the shop has chosen to track nothing.
+function schedule(){
+  var v = DB && DB.settings && DB.settings.schedule;
+  return Array.isArray(v) ? v : DEFAULT_SCHEDULE;
+}
 function money$(){ return moneyCfg("currency"); }
 function moneyCfg(k){
   var m = DB && DB.settings && DB.settings.money;
@@ -1006,6 +1227,9 @@ var NAV = [
   {v:"dashboard", label:"Dashboard", short:"Home", ic:"home"},
   {v:"orders", label:"Orders", short:"Orders", ic:"orders"},
   {v:"inventory", label:"Inventory", short:"Stock", ic:"stock"},
+  // Not on the phone's tab bar, which is full at seven: a phone reaches it from
+  // a job's inspection and from Inventory, which is where it is needed there.
+  {v:"car", label:"Car view", short:"Car", ic:"car", bottom:false},
   {v:"customers", label:"Customers", short:"Customers", ic:"users"},
   {v:"reports", label:"Reports", short:"Reports", ic:"chart"},
   {v:"insights", label:"Insights", short:"Insights", ic:"spark"},
@@ -1170,6 +1394,7 @@ function seed(){
     purchaseOrders:purchaseOrders, opportunities:opportunities, movements:movements, nextWO:1048, nextPO:202,
     settings:{color:null, appName:DEFAULT_APP_NAME, timings:{},
       services:DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:x.price, cost:x.cost}; }),
+      schedule:copySchedule(true),
       money:{currency:DEFAULT_MONEY.currency, taxLabel:DEFAULT_MONEY.taxLabel, taxRate:DEFAULT_MONEY.taxRate},
       shop:{address:"12 Kaki Bukit Road 1, #03-14", phone:"6841 2200", regNo:"UEN 200412345K"},
       lists:Object.keys(DEFAULT_LISTS).reduce(function(m, k){ m[k] = DEFAULT_LISTS[k].slice(); return m; }, {})}};
@@ -1339,7 +1564,7 @@ function clearFailures(username){
 
 /* ================= state & lookups ================= */
 var ORDER_PAGE = 25;
-var state = {role:"owner", userId:null, poShowDone:false, setTab:"general", view:"dashboard", orderFilter:"open", orderQuery:"", orderLimit:ORDER_PAGE, invTab:"parts", invQuery:"", custQuery:"", panel:null, orderTab:"overview", reportRange:"30d"};
+var state = {role:"owner", userId:null, poShowDone:false, setTab:"general", view:"dashboard", orderFilter:"open", orderQuery:"", orderLimit:ORDER_PAGE, invTab:"parts", invQuery:"", custQuery:"", panel:null, orderTab:"overview", reportRange:"30d", carMode:"inspection", carJob:null, carVeh:null, carZone:null, carXray:true};
 
 function can(k){ return !!perms()[state.role][k]; }
 function activeUsers(){ return DB.staff.filter(function(s){ return s.active !== false; }); }
@@ -1417,10 +1642,11 @@ function toast(msg, err){
 /* ================= shell ================= */
 function renderNav(){
   $("#sideNav").innerHTML = NAV.map(function(n){ return '<button class="nav-item' + (state.view===n.v?' active':'') + '" data-action="goto" data-view="' + n.v + '">' + icon(n.ic) + n.label + '</button>'; }).join("");
-  $("#bottomNav").innerHTML = NAV.map(function(n){ return '<button class="' + (state.view===n.v?'active':'') + '" data-action="goto" data-view="' + n.v + '">' + icon(n.ic) + n.short + '</button>'; }).join("");
+  $("#bottomNav").innerHTML = NAV.filter(function(n){ return n.bottom !== false; }).map(function(n){ return '<button class="' + (state.view===n.v?'active':'') + '" data-action="goto" data-view="' + n.v + '">' + icon(n.ic) + n.short + '</button>'; }).join("");
 }
 function goto(view, opts){
   state.view = view;
+  if(view !== "car") carStop();
   if(opts && opts.filter){ state.orderFilter = opts.filter; state.orderLimit = ORDER_PAGE; }
   $$(".view").forEach(function(v){ v.classList.toggle("active", v.dataset.view === view); });
   var n = NAV.filter(function(x){ return x.v === view; })[0];
@@ -1429,7 +1655,7 @@ function goto(view, opts){
   window.scrollTo(0,0);
 }
 function renderView(v){
-  ({dashboard:renderDashboard, orders:renderOrders, inventory:renderInventory, customers:renderCustomers, reports:renderReports, insights:renderInsights, settings:renderSettings})[v]();
+  ({dashboard:renderDashboard, orders:renderOrders, inventory:renderInventory, customers:renderCustomers, reports:renderReports, insights:renderInsights, settings:renderSettings, car:renderCar})[v]();
 }
 function refresh(){
   save(); renderView(state.view);
@@ -1464,6 +1690,7 @@ function blankShop(o){
     nextWO:1001, nextPO:101,
     settings:{color:null, appName:o.shopName, timings:{},
       services:o.withCatalogue ? DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:x.price, cost:x.cost}; }) : [],
+      schedule:copySchedule(o.withCatalogue),
       money:{currency:DEFAULT_MONEY.currency, taxLabel:DEFAULT_MONEY.taxLabel, taxRate:DEFAULT_MONEY.taxRate},
       shop:{address:"", phone:"", regNo:""},
       lists:Object.keys(DEFAULT_LISTS).reduce(function(m, k){ m[k] = DEFAULT_LISTS[k].slice(); return m; }, {})}};
@@ -1521,6 +1748,7 @@ function renderDemoAccounts(){
 }
 function showLogin(msg){
   state.userId = null; state.role = "owner"; state.panel = null;
+  state.carJob = null; state.carVeh = null; state.carZone = null; carStop();
   document.documentElement.dataset.authed = "0";
   var f = $("#loginForm");
   f.reset();
@@ -1709,19 +1937,22 @@ function renderDashboard(){
 
   var oppHtml = opps.length ? opps.slice(0,5).map(oppRowHTML).join("") : '<div class="empty">No follow-ups due. New ones appear when orders close.</div>';
 
-  /* Follow-ups is left out for a role that cannot act on them, rather than
+  /* Two columns on a wide screen: the work that needs doing on the left, the
+     lists that need tidying on the right. On a phone they stack in that order,
+     so what is stuck comes before what is merely due.
+     Side cards are left out for a role that cannot act on them, rather than
      hidden with CSS: a hidden card still holds its grid track open, which left
      a technician's pipeline at half width with dead space beside it. */
-  var dashCards = ['<div class="card"><div class="section-head"><h2>' + (can("all") ? "Workshop pipeline" : "My pipeline") + '</h2><button class="link-btn" data-action="goto" data-view="orders">View orders</button></div>' + pipe + '</div>'];
-  if(can("edit")) dashCards.push('<div class="card"><div class="section-head"><h2>Follow-ups</h2></div>' + oppHtml + '</div>');
-  html += dashCards.length > 1 ? '<div class="grid-2">' + dashCards.join("") + '</div>'
-                               : '<div class="grid-1">' + dashCards[0] + '</div>';
-  html += attentionCardHTML();
-
+  var mainCards = [attentionCardHTML(),
+    '<div class="card"><div class="section-head"><h2>' + (can("all") ? "Workshop pipeline" : "My pipeline") + '</h2><button class="link-btn" data-action="goto" data-view="orders">View orders</button></div>' + pipe + '</div>'];
+  var sideCards = [];
+  if(can("edit")) sideCards.push('<div class="card"><div class="section-head"><h2>Follow-ups</h2>' + (opps.length ? '<span class="badge b-amber">' + opps.length + '</span>' : '') + '</div>' + oppHtml + '</div>');
   if(can("purchase")){
-    html += '<div class="card"><div class="section-head"><h2>Low stock</h2>' + (low.length ? '<button class="btn sm primary" data-action="new-po" data-low="1">' + icon("cart") + 'Reorder all</button>' : '') + '</div>' +
-      (low.length ? low.map(function(p){ return '<div class="line"><div class="l">' + esc(p.name) + '<small>' + esc(p.sku) + ' · reorder at ' + p.reorder + '</small></div><div class="r"><span class="badge b-red">' + avail(p) + ' available</span></div></div>'; }).join("") : '<div class="empty">All parts above reorder level.</div>') + '</div>';
+    sideCards.push('<div class="card"><div class="section-head"><h2>Low stock</h2>' + (low.length ? '<button class="btn sm primary" data-action="new-po" data-low="1">' + icon("cart") + 'Reorder all</button>' : '') + '</div>' +
+      (low.length ? low.map(function(p){ return '<div class="line"><div class="l">' + esc(p.name) + '<small>' + esc(p.sku) + ' · reorder at ' + p.reorder + '</small></div><div class="r"><span class="badge b-red">' + avail(p) + ' available</span></div></div>'; }).join("") : '<div class="empty">All parts above reorder level.</div>') + '</div>');
   }
+  html += '<div class="dash-cols' + (sideCards.length ? ' two' : '') + '"><div class="dash-col dash-main">' + mainCards.join("") + '</div>' +
+    (sideCards.length ? '<div class="dash-col dash-side">' + sideCards.join("") + '</div>' : '') + '</div>';
   $("#v-dashboard").innerHTML = html;
 }
 function oppRowHTML(o){
@@ -1854,6 +2085,7 @@ function orderInspection(o, ic){
   var html = '<div class="insp-sum"><div><b>' + ic.good + '</b>Good</div><div><b>' + ic.attention + '</b>Attention</div><div><b>' + ic.problem + '</b>Problem</div><div><b>' + ic.unchecked + '</b>Unchecked</div></div>';
   if(o.stage === "reception") html += '<div class="hint">Start the inspection to fill in this checklist.</div>';
   else if(!editable) html += '<div class="hint">Inspection is locked because the order has moved past this stage.</div>';
+  html += '<button class="btn" style="width:100%;margin:0 0 6px" data-action="car-view-job" data-id="' + o.id + '">' + icon("car") + 'See it on the car</button>';
   html += o.inspection.map(function(it, i){
     var seg = ["good","attention","problem"].map(function(s){
       return '<button type="button" class="' + (it.status === s ? 'on-' + s : '') + '" data-action="insp-set" data-i="' + i + '" data-s="' + s + '"' + (editable ? '' : ' disabled') + '>' + (s === "good" ? "Good" : s === "attention" ? "Attention" : "Problem") + '</button>';
@@ -2052,7 +2284,7 @@ function renderInventory(){
   if(state.invTab === "parts"){
     var q = state.invQuery.toLowerCase();
     var rows = DB.inventory.filter(function(p){ return (p.name + " " + p.sku + " " + p.category).toLowerCase().indexOf(q) > -1; });
-    html += '<div class="toolbar"><input type="search" id="invSearch" placeholder="Search parts by name, SKU or category" value="' + esc(state.invQuery) + '"><button class="btn primary" data-action="new-part" data-cost>' + icon("plus") + '<span>Add part</span></button></div>';
+    html += '<div class="toolbar"><input type="search" id="invSearch" placeholder="Search parts by name, SKU or category" value="' + esc(state.invQuery) + '"><button class="btn car-link" data-action="car-parts" aria-label="Parts on the car">' + icon("car") + '<span>On the car</span></button><button class="btn primary" data-action="new-part" data-cost>' + icon("plus") + '<span>Add part</span></button></div>';
     html += '<div class="table-wrap"><table><thead><tr><th>Part</th><th>Category</th><th>On hand</th><th>Reserved</th><th>Available</th><th data-cost>Cost</th><th data-price>Price</th><th>Status</th><th data-purchase></th></tr></thead><tbody>' +
       (rows.length ? rows.map(function(p){
         var low = avail(p) <= p.reorder;
@@ -2129,7 +2361,10 @@ function renderCustomerPanel(c){
   var opps = DB.opportunities.filter(function(o){ return o.customerId === c.id && o.status === "open"; });
   var html = '<div class="kpi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="kpi"><p class="label">Visits</p><p class="value num">' + orders.length + '</p></div><div class="kpi" data-price><p class="label">Lifetime spend</p><p class="value num">' + money(spend) + '</p></div></div>';
   html += '<div class="h4">Vehicles<button class="btn sm" data-action="add-vehicle" data-edit>' + icon("plus") + 'Vehicle</button></div>' +
-    c.vehicles.map(function(v){ return '<div class="line"><div class="l"><span class="plate">' + esc(v.plate) + '</span>' + esc(v.model) + '</div><div class="r"><button class="btn sm" data-action="new-order" data-cust="' + c.id + '" data-veh="' + v.id + '" data-checkin>Check in</button></div></div>'; }).join("");
+    c.vehicles.map(function(v){ return '<div class="line"><div class="l"><span class="plate">' + esc(v.plate) + '</span>' + esc(v.model) + '<small>' + bodyLabel(bodyOf(v)) + (v.photo ? ' \u00b7 photo on file' : '') + '</small></div><div class="r">' +
+      '<button class="icon-btn" data-action="car-view-veh" data-id="' + v.id + '" aria-label="See ' + esc(v.plate) + ' on the car view">' + icon("car") + '</button>' +
+      '<button class="icon-btn" data-action="veh-edit" data-id="' + v.id + '" aria-label="Details and photo of ' + esc(v.plate) + '" data-checkin>' + icon("camera") + '</button>' +
+      '<button class="btn sm" data-action="new-order" data-cust="' + c.id + '" data-veh="' + v.id + '" data-checkin>Check in</button></div></div>'; }).join("");
   html += '<div class="h4">Follow-ups</div>' + (opps.length ? opps.map(oppRowHTML).join("") : '<div class="empty">No open follow-ups.</div>');
   html += '<div class="h4">Service history</div>' + (orders.length ? '<div class="list">' + orders.map(orderRowHTML).join("") + '</div>' : '<div class="empty">No visits yet.</div>');
   $("#panelBody").innerHTML = html;
@@ -2246,11 +2481,11 @@ function attentionCardHTML(){
   html += '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">Open jobs that have not moved on. The count is days in the current stage, not days since check-in.</p>';
   html += list.map(function(j){
     var o = j.order, c = cust(o.customerId), v = veh(c, o.vehicleId);
-    return '<button class="row-card" data-action="open-order" data-id="' + o.id + '" style="margin-bottom:8px">' +
+    return '<button class="row-card attn-row" data-action="open-order" data-id="' + o.id + '">' +
       '<div class="row-main"><p class="title"><span class="plate">' + esc(v ? v.plate : "") + '</span>' + esc(c ? c.name : "") + '</p>' +
       '<p class="sub">' + esc(j.reason) + '</p></div>' +
-      '<div class="row-end"><span class="badge ' + (j.level === "late" ? "b-red" : "b-amber") + '">' + ageLabel(j.stageDays) + ' in ' + STAGE_LABEL[o.stage].toLowerCase() + '</span>' +
-      '<span style="font-size:12px;color:var(--text-muted)">' + o.id + ' · open ' + ageLabel(j.days) + '</span></div></button>';
+      '<div class="row-end"><span class="badge ' + (j.level === "late" ? "b-red" : "b-amber") + '">' + ageLabel(j.stageDays) + ' in ' + STAGE_LABEL[o.stage].toLowerCase().replace(/^in /, "") + '</span>' +
+      '<span class="attn-meta">' + o.id + ' · open ' + ageLabel(j.days) + '</span></div></button>';
   }).join("");
   return html + '</div>';
 }
@@ -2439,6 +2674,1282 @@ function askClaude(question){
   });
 }
 
+/* ================= car view =================
+   The customer's own car in 3D — its shape, its paint and its plate — read three
+   ways. Inspection paints each area with the worst result on a job's checklist.
+   Service life shows how much of each wear part's interval the car has used,
+   from the mileage on record. Parts in stock files every part on the shelf
+   under the area of the car it fits.
+
+   Jobs only change in the job panel, which "Open job" leads to, so there is one
+   place a stage can move. What this page may write is facts about the car
+   itself — its body, colour and photo, and service done elsewhere — and only
+   for someone allowed to check a car in.
+
+   Areas are worked out from wording, because the checklist, the categories and
+   the part names are the shop's own free text. A quote line raised from a
+   finding takes that finding's area — the explicit link wins, as it does in
+   answersFinding() — and a part can be pinned to an area by hand. Anything that
+   matches no area is listed under its own heading, never dropped. */
+var CAR_ZONES = [
+  {id:"engine", label:"Engine and oil"},
+  {id:"brakes", label:"Brakes"},
+  {id:"tyres", label:"Wheels and tyres"},
+  {id:"battery", label:"Battery and charging"},
+  {id:"lights", label:"Lights"},
+  {id:"suspension", label:"Suspension and steering"},
+  {id:"cooling", label:"Cooling"},
+  {id:"glass", label:"Wipers and glass"},
+  {id:"cabin", label:"Cabin and air-con"},
+  {id:"underbody", label:"Underbody and exhaust"}
+];
+// Tried in this order and the first match wins: brake fluid is the brakes
+// before it is a fluid, and a cabin air filter is the cabin before it is a filter.
+var CAR_MATCH = [
+  ["brakes", /brak|\bpads?\b|\bdiscs?\b|rotor|caliper/],
+  ["cabin", /cabin|\bair.?con|aircon|\ba\/c\b|hvac|climate|heater|blower|refrigerant|regas/],
+  ["glass", /wiper|washer|windscreen|windshield|glass|mirror/],
+  ["lights", /light|lamp|bulb|signal|indicator|headl/],
+  ["battery", /batter|alternator|starter|charging|electric|fuse/],
+  ["cooling", /coolant|radiator|thermostat|water pump|cooling|antifreeze|overheat/],
+  ["suspension", /suspens|steer|shock|strut|spring|absorber|bush|align|tie.?rod|ball.?joint|damper/],
+  ["tyres", /tyre|tire|tread|wheel|\brims?\b|puncture|balanc/],
+  ["underbody", /underbody|exhaust|muffler|silencer|leak|catalytic|chassis|undercarriage/],
+  ["engine", /engine|\boil\b|filter|timing|belt|spark|plug|ignition|gasket|injector|throttle|intake|sensor|fuel|fluid|valve/]
+];
+var CAR_STATUS = {
+  problem:["Problem","b-red"], attention:["Attention","b-amber"], good:["Good","b-green"],
+  unchecked:["Not checked","b-neutral"], none:["Nothing here","b-muted"],
+  overdue:["Overdue","b-red"], soon:["Due soon","b-amber"], ok:["OK","b-green"],
+  unknown:["No record","b-neutral"], na:["Doesn't apply","b-muted"],
+  low:["Low stock","b-red"], stocked:["Stocked","b-green"], empty:["No parts filed","b-muted"]
+};
+var CHECK_RANK = {problem:3, attention:2, unchecked:1, good:0};
+// "No record" ranks above OK: a part nobody can vouch for is worth a question.
+var LIFE_RANK = {overdue:4, soon:3, unknown:2, ok:1};
+/* Body shapes, worked out from the model when nobody has said. The list is the
+   nameplates common in the shop's market; anything else is drawn as a sedan,
+   and the car's details can always say otherwise. */
+var BODY_TYPES = [["sedan","Sedan"],["hatch","Hatchback"],["suv","SUV"],["mpv","MPV"],["pickup","Pickup"]];
+var BODY_MATCH = [
+  ["pickup", /hilux|navara|ranger|triton|d-?max|bt-?50|colorado|amarok|frontier|tacoma|\bl200\b|pick-?up|\bute\b/],
+  ["mpv", /alphard|vellfire|\bnoah\b|voxy|sienta|innova|previa|estima|\bwish\b|odyssey|stepwgn|\bfreed\b|\bstream\b|serena|elgrand|carnival|sedona|staria|starex|touran|sharan|xpander|avanza|ertiga|\bmpv\b/],
+  ["suv", /\bcx-?\d+\b|\bcr-?v\b|\b[hb]r-?v\b|rav ?4|harrier|fortuner|land ?cruiser|prado|corolla cross|\bx[1-7]\b|\bgl[abcesk]\b|\bq[2-8]\b|tucson|santa ?fe|\bkona\b|creta|sportage|sorento|seltos|outlander|\basx\b|eclipse cross|pajero|forester|\bxv\b|crosstrek|x-?trail|qashqai|\bjuke\b|\bkicks\b|tiguan|t-?roc|touareg|ecosport|everest|\bkuga\b|compass|wrangler|vezel|macan|cayenne|model y|\bxc[469]0\b|\b[rnu]x ?\d{3}|\bsuv\b/],
+  ["hatch", /\bjazz\b|\bfit\b|\byaris\b|\bswift\b|\bgolf\b|\bpolo\b|\bi[123]0\b|picanto|mazda ?2\b|\bmarch\b|\bnote\b|\bleaf\b|\bmini\b|\b1[12]\di\b|\ba1\b|sportback|\ba1[68]0\b|fiesta|\bclio\b|\b[23]08\b|prius|hatch/]
+];
+var CAR_MODES = [["inspection","Inspection"],["life","Service life"],["parts","Parts in stock"]];
+
+function carZone(id){ return CAR_ZONES.filter(function(z){ return z.id === id; })[0]; }
+function zoneOfText(){
+  for(var a = 0; a < arguments.length; a++){
+    var t = String(arguments[a] || "").toLowerCase();
+    for(var i = 0; t && i < CAR_MATCH.length; i++) if(CAR_MATCH[i][1].test(t)) return CAR_MATCH[i][0];
+  }
+  return null;
+}
+// A part pinned by hand keeps its area; "none" means it fits no one place.
+function partZone(p){
+  if(p.zone === "none") return null;
+  return carZone(p.zone) ? p.zone : zoneOfText(p.name, p.category);
+}
+function lineZone(o, it){
+  var f = typeof it.finding === "number" ? o.inspection[it.finding] : null;
+  var z = f ? zoneOfText(f.name) : null;
+  if(z) return z;
+  var p = it.type === "part" ? part(it.sku) : null;
+  return p ? partZone(p) : zoneOfText(it.name);
+}
+function carBuckets(rows){
+  var m = {other:[]};
+  CAR_ZONES.forEach(function(z){ m[z.id] = []; });
+  rows.forEach(function(r){ m[r.z || "other"].push(r); });
+  return m;
+}
+function checksStatus(rows){
+  if(!rows.length) return "none";
+  return rows.reduce(function(w, r){ return CHECK_RANK[r.it.status] > CHECK_RANK[w] ? r.it.status : w; }, "good");
+}
+function partsStatus(rows){
+  if(!rows.length) return "empty";
+  return rows.some(function(r){ return avail(r.p) <= r.p.reorder; }) ? "low" : "stocked";
+}
+
+/* ---- the car's own facts ---- */
+function bodyLabel(b){ return (BODY_TYPES.filter(function(x){ return x[0] === b; })[0] || BODY_TYPES[0])[1]; }
+function bodyGuess(model){
+  var t = String(model || "").toLowerCase();
+  for(var i = 0; i < BODY_MATCH.length; i++) if(BODY_MATCH[i][1].test(t)) return BODY_MATCH[i][0];
+  return "sedan";
+}
+function bodyOf(v){ return v && BODY_TYPES.some(function(b){ return b[0] === v.body; }) ? v.body : bodyGuess(v ? v.model : ""); }
+function vehicleById(id){
+  for(var i = 0; i < DB.customers.length; i++){ var v = veh(DB.customers[i], id); if(v) return {c:DB.customers[i], v:v}; }
+  return null;
+}
+
+/* ---- service life ----
+   How much of each scheduled part's interval a car has used. The facts are the
+   odometer at each check-in, the date, and the lines on jobs where the work was
+   actually done; a staff record covers work done before the car came here.
+   Whichever runs out first, distance or time, sets the figure, because a
+   battery ages whether or not the car is driven. Nothing on record means "No
+   record" — never a guess dressed up as a percentage. */
+function scheduleMatches(item, it){
+  return (it.type === "part" && (item.parts || []).indexOf(it.sku) > -1) || (!!it.service && (item.services || []).indexOf(it.service) > -1);
+}
+function addMonths(iso, n){ var d = new Date(iso); d.setMonth(d.getMonth() + n); return d.toISOString(); }
+function serviceLife(v){
+  var jobs = DB.orders.filter(function(o){ return o.vehicleId === v.id; });
+  var done = jobs.filter(function(o){ return o.stage === "completed" || o.stage === "awaiting-payment"; });
+  var open = jobs.filter(isOpenJob)[0] || null, recs = v.service || {}, now = Date.now();
+  // The odometer is the highest reading on record: a check-in, or a job done elsewhere.
+  var read = {km:0, at:null, job:null};
+  jobs.forEach(function(o){ var km = Number(o.mileage) || 0; if(km > read.km || (km === read.km && read.job && o.createdAt > read.at)) read = {km:km, at:o.createdAt, job:o.id}; });
+  Object.keys(recs).forEach(function(k){ var r = recs[k]; if(r && typeof r.km === "number" && r.km > read.km) read = {km:r.km, at:r.at, job:null}; });
+  var soon = timing("serviceSoon") / 100;
+  var items = schedule().map(function(item){
+    var rec = recs[item.id] || null;
+    var row = {item:item, zone:carZone(item.zone) ? item.zone : "engine",
+      onJob:!!open && open.items.some(function(it){ return scheduleMatches(item, it); })};
+    if(rec && rec.na){ row.status = "na"; return row; }
+    var last = null;
+    done.forEach(function(o){
+      if(!o.items.some(function(it){ return it.approved !== false && scheduleMatches(item, it); })) return;
+      if(!last || o.createdAt > last.at) last = {km:Number(o.mileage) || 0, at:o.createdAt, job:o.id};
+    });
+    // A record of work done elsewhere counts when it is the more recent of the two.
+    if(rec && rec.at && (!last || rec.at > last.at)) last = {km:typeof rec.km === "number" ? rec.km : null, at:rec.at, elsewhere:true};
+    if(!last){ row.status = "unknown"; row.dueTimes = item.km ? Math.floor(read.km / item.km) : 0; return row; }
+    row.last = last;
+    var kmPct = -1, moPct = -1;
+    if(item.km && last.km !== null){ row.kmUsed = Math.max(0, read.km - last.km); row.dueKm = last.km + item.km; kmPct = row.kmUsed / item.km; }
+    if(item.months){
+      row.dueAt = addMonths(last.at, item.months);
+      var from = new Date(last.at).getTime(), to = new Date(row.dueAt).getTime();
+      row.moUsed = Math.max(0, (now - from) / (to - from) * item.months); moPct = Math.max(0, (now - from) / (to - from));
+    }
+    if(kmPct < 0 && moPct < 0){ row.status = "unknown"; row.dueTimes = 0; return row; }
+    row.pct = Math.max(kmPct, moPct);
+    row.by = kmPct >= moPct ? "km" : "months";
+    row.status = row.pct >= 1 ? "overdue" : row.pct >= soon ? "soon" : "ok";
+    return row;
+  });
+  var status = {};
+  CAR_ZONES.forEach(function(z){
+    var rows = items.filter(function(r){ return r.zone === z.id; }), live = rows.filter(function(r){ return r.status !== "na"; });
+    status[z.id] = !rows.length ? "none" : !live.length ? "na" :
+      live.reduce(function(w, r){ return LIFE_RANK[r.status] > LIFE_RANK[w] ? r.status : w; }, "ok");
+  });
+  status.other = "none";
+  return {read:read, items:items, status:status, open:open};
+}
+function lifeWorst(rows){
+  return rows.filter(function(r){ return r.status !== "na"; }).sort(function(a, b){
+    return (LIFE_RANK[b.status] - LIFE_RANK[a.status]) || ((b.pct || 0) - (a.pct || 0));
+  })[0];
+}
+
+/* ---- which car is on the stage ----
+   A job when the page was sent from one; otherwise a car, with its job in the
+   workshop, or failing that its last visit. With nothing chosen it starts on a
+   job whose inspection has begun, so the first look has something on it. */
+function carContext(){
+  var o = state.carJob ? order(state.carJob) : null, hit = null, c;
+  if(o && allowedOrder(o)){ c = cust(o.customerId); hit = {c:c, v:veh(c, o.vehicleId), job:o}; }
+  if(!hit && state.carVeh){ var f = vehicleById(state.carVeh); if(f && allowedCustomer(f.c)) hit = {c:f.c, v:f.v, job:null}; }
+  if(!hit){
+    var open = visibleOrders().filter(isOpenJob);
+    var pick = open.filter(function(x){ return x.inspection.some(function(i){ return i.status !== "unchecked"; }); })[0] || open[0];
+    if(pick){ c = cust(pick.customerId); hit = {c:c, v:veh(c, pick.vehicleId), job:pick}; }
+  }
+  if(!hit || !hit.v){ state.carJob = null; state.carVeh = null; return null; }
+  if(!hit.job){
+    var mine = visibleOrders().filter(function(x){ return x.vehicleId === hit.v.id; });
+    hit.job = mine.filter(isOpenJob)[0] || mine[0] || null;
+  }
+  state.carVeh = hit.v.id; state.carJob = hit.job ? hit.job.id : null;
+  return hit;
+}
+function carReading(){
+  var st = {}, mode = state.carMode;
+  if(mode === "parts"){
+    var parts = carBuckets(DB.inventory.map(function(p){ return {p:p, z:partZone(p)}; }));
+    var svcs = carBuckets(services().map(function(sv){ return {sv:sv, z:zoneOfText(sv.name)}; }));
+    Object.keys(parts).forEach(function(k){ st[k] = partsStatus(parts[k]); });
+    return {mode:mode, parts:parts, services:svcs, status:st};
+  }
+  var ctx = carContext();
+  if(!ctx) return {mode:mode, ctx:null, status:{}};
+  if(mode === "life"){ var life = serviceLife(ctx.v); return {mode:mode, ctx:ctx, life:life, status:life.status}; }
+  var o = ctx.job;
+  if(!o) return {mode:mode, ctx:ctx, status:{}};
+  var checks = carBuckets(o.inspection.map(function(it, idx){ return {it:it, idx:idx, z:zoneOfText(it.name)}; }));
+  var lines = carBuckets(o.items.map(function(it){ return {it:it, z:lineZone(o, it)}; }));
+  Object.keys(checks).forEach(function(k){ st[k] = checksStatus(checks[k]); });
+  return {mode:mode, ctx:ctx, checks:checks, lines:lines, status:st};
+}
+
+/* ---- the page ---- */
+function carShellHTML(){
+  var touch = window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
+  return '<div class="car-top" id="carTop"></div>' +
+    '<div class="car-layout">' +
+      '<div class="car-stage" id="carStage" tabindex="0" aria-label="3D car. Drag to turn it, scroll to zoom, and pick an area to see what is there.">' +
+        '<div class="car-canvas" id="carCanvas"></div>' +
+        '<div class="car-pins" id="carPins">' + CAR_ZONES.map(function(z){
+          return '<button type="button" class="car-pin" data-action="car-zone" data-zone="' + z.id + '"><i></i><span>' + esc(z.label) + '</span></button>';
+        }).join("") + '</div>' +
+        '<div class="car-hud">' +
+          '<button type="button" class="car-xray" id="carXray" data-action="car-xray" aria-pressed="true">' + icon("eye") + '<span>X-ray</span></button>' +
+          '<button type="button" data-action="car-reset" aria-label="Reset the view">' + icon("reset") + '</button>' +
+          '<button type="button" data-action="car-zoom" data-d="-1" aria-label="Zoom in">' + icon("plus") + '</button>' +
+          '<button type="button" data-action="car-zoom" data-d="1" aria-label="Zoom out">' + icon("minus") + '</button>' +
+        '</div>' +
+        '<p class="car-tip" id="carTip">' + (touch ? 'Swipe to turn · pinch to zoom · tap a part' : 'Drag to turn · scroll to zoom · click a part') + '</p>' +
+        '<div class="car-legend" id="carLegend"></div>' +
+        '<div class="car-msg" id="carMsg"></div>' +
+      '</div>' +
+      '<div class="car-side" id="carSide"></div>' +
+    '</div>';
+}
+function carTopHTML(rd){
+  var html = '<div class="chips">' + CAR_MODES.map(function(m){
+    return '<button class="chip' + (rd.mode === m[0] ? ' active' : '') + '" data-action="car-mode" data-m="' + m[0] + '">' + m[1] + '</button>';
+  }).join("") + '</div>';
+  if(rd.mode !== "parts" && rd.ctx){
+    // The cars in the workshop now, plus this one if it came from somewhere else.
+    var cur = rd.ctx, seen = {}, opts = [];
+    visibleOrders().filter(isOpenJob).forEach(function(o){
+      var c = cust(o.customerId), v = veh(c, o.vehicleId);
+      if(!v || seen[v.id]) return; seen[v.id] = 1;
+      var j = v === cur.v && cur.job ? cur.job : o;
+      opts.push(opt(v.id, v.plate + " · " + v.model + " · " + j.id + " " + STAGE_LABEL[j.stage], v === cur.v));
+    });
+    if(!seen[cur.v.id]) opts.unshift(opt(cur.v.id, cur.v.plate + " · " + cur.v.model + (cur.job ? " · " + cur.job.id + " " + STAGE_LABEL[cur.job.stage] : ""), true));
+    html += '<label class="sr-only" for="carCar">Car</label><select id="carCar" class="car-job">' + opts.join("") + '</select>';
+  }
+  return html;
+}
+function carBarHTML(status, pct){
+  var w = status === "unknown" ? 100 : Math.max(2, Math.min(100, Math.round((pct || 0) * 100)));
+  return '<span class="car-bar s-' + status + '" role="presentation"><i style="width:' + w + '%"></i></span>';
+}
+function carRowHTML(id, label, status, meta, bar){
+  var quiet = status === "none" || status === "empty" || status === "na";
+  return '<button type="button" class="car-zone' + (quiet ? ' quiet' : '') + '" data-action="car-zone" data-zone="' + id + '" data-status="' + status + '">' +
+    '<i class="dot s-' + status + '"></i><span class="txt"><span class="nm">' + esc(label) + '</span><span class="meta">' + meta + '</span>' + (bar || '') + '</span>' + icon("right") + '</button>';
+}
+function carCheckMeta(rows){
+  if(!rows.length) return "Not on this job's checklist";
+  var bad = rows.filter(function(r){ return r.it.status === "problem" || r.it.status === "attention"; })
+    .sort(function(a, b){ return CHECK_RANK[b.it.status] - CHECK_RANK[a.it.status]; })[0];
+  if(bad) return esc(bad.it.note ? bad.it.name + " — " + bad.it.note : bad.it.name);
+  var left = rows.filter(function(r){ return r.it.status === "unchecked"; }).length;
+  if(left) return left === rows.length ? "Not checked yet" : left + " of " + rows.length + " still to check";
+  return rows.length === 1 ? "Good" : "All " + rows.length + " good";
+}
+function carCarHead(ctx){
+  var v = ctx.v, c = ctx.c, o = ctx.job, edit = can("checkin");
+  var pic = v.photo ? '<img class="car-photo" src="' + esc(v.photo) + '" alt="Photo of ' + esc(v.plate) + '">'
+                    : '<span class="car-photo ph">' + icon("camera") + '</span>';
+  return '<div class="car-carhead"><div class="car-carhead-top">' + (edit ? '<button type="button" class="car-photo-btn" data-action="veh-edit" data-id="' + v.id + '" aria-label="Car details and photo">' + pic + '</button>' : pic) +
+    '<div class="row-main"><p class="title"><span class="plate">' + esc(v.plate) + '</span>' + esc(v.model) + '</p>' +
+    '<p class="sub">' + esc(c.name) + ' · ' + bodyLabel(bodyOf(v)) + (o ? ' · ' + o.id + ' <span class="badge ' + STAGE_BADGE[o.stage] + '">' + STAGE_LABEL[o.stage] + '</span>' : '') + '</p></div>' +
+    '</div>' + (edit || o ? '<div class="car-carhead-acts">' + (edit ? '<button class="btn sm" data-action="veh-edit" data-id="' + v.id + '">' + icon("camera") + 'Car details</button>' : '') +
+    (o ? '<button class="btn sm" data-action="car-open-job" data-id="' + o.id + '">Open job</button>' : '') + '</div>' : '');
+}
+function fmtKm(n){ return Math.round(n).toLocaleString() + " km"; }
+function fmtMonth(iso){ return new Date(iso).toLocaleDateString(undefined, {month:"short", year:"numeric"}); }
+function intervalText(item){
+  var a = item.km ? "every " + fmtKm(item.km) : "", b = item.months ? (item.months % 12 === 0 && item.months >= 12 ? item.months / 12 + " year" + (item.months === 12 ? "" : "s") : item.months + " month" + (item.months === 1 ? "" : "s")) : "";
+  return a && b ? a + " or " + b + ", whichever comes first" : a || "every " + b;
+}
+// The headline is whichever limit is closer, said the way a customer would.
+function lifeHeadline(r){
+  if(r.status === "na") return "Doesn't apply to this car";
+  if(r.status === "unknown") return "No record";
+  if(r.by === "km"){ var left = r.dueKm - (r.kmUsed + r.last.km); return left >= 0 ? fmtKm(left) + " left" : fmtKm(-left) + " overdue"; }
+  return r.pct >= 1 ? "Was due " + fmtMonth(r.dueAt) : "Due " + fmtMonth(r.dueAt);
+}
+function carListHTML(rd){
+  var rows;
+  if(rd.mode === "parts"){
+    var lowAll = DB.inventory.filter(function(p){ return avail(p) <= p.reorder; }).length;
+    rows = CAR_ZONES.map(function(z){
+      var list = rd.parts[z.id], low = list.filter(function(r){ return avail(r.p) <= r.p.reorder; }).length;
+      return carRowHTML(z.id, z.label, rd.status[z.id], list.length ? list.length + " part" + (list.length === 1 ? "" : "s") + (low ? " · " + low + " low" : "") : "No parts filed here");
+    });
+    var other = rd.parts.other.length;
+    if(other) rows.push(carRowHTML("other", "Not on the car", rd.status.other, other + " part" + (other === 1 ? " that fits" : "s that fit") + " no one area"));
+    return '<div class="card"><div class="section-head"><h2>Parts in stock</h2>' + (lowAll ? '<span class="badge b-red">' + lowAll + ' low</span>' : '') + '</div>' +
+      '<p class="car-intro">Every part you stock, filed under the area of the car it fits. Pick an area here or on the car.</p>' +
+      '<div class="car-zones">' + rows.join("") + '</div></div>';
+  }
+  if(!rd.ctx) return '<div class="card"><div class="section-head"><h2>' + (rd.mode === "life" ? "Service life" : "Inspection") + '</h2></div>' +
+    '<div class="empty">No cars in the workshop' + (can("all") ? '' : ' assigned to you') + '. A car shows up here once it is checked in' +
+    (can("all") ? ', or open any car from its customer\'s page.' : '.') + '</div></div>';
+  var head = carCarHead(rd.ctx);
+  if(rd.mode === "life"){
+    var L = rd.life, n = {overdue:0, soon:0, unknown:0};
+    L.items.forEach(function(r){ if(r.status in n) n[r.status]++; });
+    var stale = L.read.at && daysSince(L.read.at) > 30 && !L.open;
+    rows = CAR_ZONES.map(function(z){
+      var mine = L.items.filter(function(r){ return r.zone === z.id; }), w = lifeWorst(mine);
+      if(!mine.length) return carRowHTML(z.id, z.label, "none", "Nothing on the schedule");
+      if(!w) return carRowHTML(z.id, z.label, "na", "Doesn't apply to this car");
+      return carRowHTML(z.id, z.label, L.status[z.id], esc(w.item.name) + ' · ' + (w.status === "unknown" ? "No record" : Math.round(w.pct * 100) + "% · " + lifeHeadline(w)), carBarHTML(w.status, w.pct));
+    });
+    return '<div class="card">' + head +
+      '<p class="car-intro">' + (L.read.km ? 'At <b>' + fmtKm(L.read.km) + '</b>' + (L.read.at ? ', ' + (L.read.job ? 'checked in ' : 'recorded ') + new Date(L.read.at).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) : '') + '. ' : 'No mileage on record yet. ') +
+        (stale ? 'It has been driven since, so the real figures are higher. ' : '') + 'Each bar is the share of the shop\'s interval used since the part was last done.</p>' +
+      '<div class="car-tally">' + (n.overdue ? '<span class="badge b-red">' + n.overdue + ' overdue</span>' : '') + (n.soon ? '<span class="badge b-amber">' + n.soon + ' due soon</span>' : '') +
+        (n.unknown ? '<span class="badge b-neutral">' + n.unknown + ' no record</span>' : '') + (!n.overdue && !n.soon && !n.unknown ? '<span class="badge b-green">Nothing due</span>' : '') + '</div>' +
+      '<div class="car-zones">' + rows.join("") + '</div></div>';
+  }
+  var o = rd.ctx.job;
+  if(!o) return '<div class="card">' + head + '<div class="empty">This car has no visits on record yet, so there is no inspection to show.</div></div>';
+  var ic = inspCounts(o);
+  rows = CAR_ZONES.map(function(z){ return carRowHTML(z.id, z.label, rd.status[z.id], carCheckMeta(rd.checks[z.id])); });
+  if(rd.checks.other.length) rows.push(carRowHTML("other", "Other checks", rd.status.other, carCheckMeta(rd.checks.other)));
+  return '<div class="card">' + head +
+    '<div class="insp-sum"><div><b>' + ic.good + '</b>Good</div><div><b>' + ic.attention + '</b>Attention</div><div><b>' + ic.problem + '</b>Problem</div><div><b>' + ic.unchecked + '</b>Unchecked</div></div>' +
+    (ic.unchecked === o.inspection.length ? '<div class="hint">' + (o.stage === "reception" ? 'Inspection not started yet.' : 'Nothing checked yet.') + ' Each area lights up as its points are marked.</div>' : '') +
+    '<div class="car-zones">' + rows.join("") + '</div></div>';
+}
+function lifeItemHTML(r, v){
+  var it = r.item, edit = can("checkin"), html = '<div class="car-life' + (r.status === "na" ? ' na' : '') + '">';
+  html += '<div class="car-life-top"><b>' + esc(it.name) + '</b><span class="badge ' + CAR_STATUS[r.status][1] + '">' +
+    (r.status === "ok" || r.status === "soon" || r.status === "overdue" ? Math.round(r.pct * 100) + '%' : CAR_STATUS[r.status][0]) + '</span></div>';
+  if(r.status === "na"){
+    return html + '<p>Marked as not fitted to this car, so it is left out.</p>' +
+      (edit ? '<button class="link-btn tight" data-action="life-na" data-veh="' + v.id + '" data-item="' + it.id + '" data-on="0">Put it back on the schedule</button>' : '') + '</div>';
+  }
+  html += carBarHTML(r.status, r.pct);
+  if(r.status === "unknown"){
+    html += '<p>No record of this being done. The shop does it ' + intervalText(it) + '.' +
+      (r.dueTimes ? ' At this mileage it has fallen due at least ' + (r.dueTimes === 1 ? 'once' : r.dueTimes + ' times') + ' since new — ask when it was last done.' : '') + '</p>';
+  } else {
+    var l = r.last, jobRef = l.elsewhere ? 'done elsewhere' : (allowedOrder(order(l.job)) ? l.job : 'a past visit');
+    html += '<p class="car-life-head">' + lifeHeadline(r) + '</p>' +
+      '<p>Last done ' + (l.km !== null ? 'at ' + fmtKm(l.km) + ', ' : '') + new Date(l.at).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) + ' (' + esc(jobRef) + ').' +
+      ' Used ' + [typeof r.kmUsed === "number" ? fmtKm(r.kmUsed) + ' of ' + fmtKm(it.km) : '', typeof r.moUsed === "number" ? (Math.round(r.moUsed * 10) / 10) + ' of ' + it.months + ' months' : ''].filter(Boolean).join(' and ') + '.' +
+      ' Due ' + [r.dueKm ? 'at ' + fmtKm(r.dueKm) : '', r.dueAt ? fmtMonth(r.dueAt) : ''].filter(Boolean).join(' or ') + '.</p>';
+  }
+  if(r.onJob) html += '<span class="car-q ok">On this job\'s quote</span>';
+  if(edit) html += '<span class="car-life-acts"><button class="link-btn tight" data-action="life-record" data-veh="' + v.id + '" data-item="' + it.id + '">' + (r.status === "unknown" ? 'Record when it was done' : 'Done since? Record it') + '</button>' +
+    (r.status === "unknown" ? '<button class="link-btn tight" data-action="life-na" data-veh="' + v.id + '" data-item="' + it.id + '" data-on="1">Not on this car</button>' : '') + '</span>';
+  return html + '</div>';
+}
+function carDetailHTML(rd, zid){
+  var z = carZone(zid), label = z ? z.label : rd.mode === "parts" ? "Not on the car" : "Other checks";
+  var S = CAR_STATUS[rd.status[zid]] || CAR_STATUS.none, body = "";
+  var head = '<div class="car-detail-nav"><button type="button" class="link-btn tight" data-action="car-zone" data-zone="">' + icon("left") + 'All areas</button>' +
+    (z ? '<span><button type="button" class="icon-btn" data-action="car-step" data-d="-1" aria-label="Previous area">' + icon("left") + '</button>' +
+         '<button type="button" class="icon-btn" data-action="car-step" data-d="1" aria-label="Next area">' + icon("right") + '</button></span>' : '') + '</div>' +
+    '<div class="section-head"><h2>' + esc(label) + '</h2><span class="badge ' + S[1] + '">' + S[0] + '</span></div>';
+  if(rd.mode === "parts"){
+    var list = rd.parts[zid] || [], svc = rd.services[zid] || [];
+    body = list.length ? list.map(function(r){
+      var p = r.p, low = avail(p) <= p.reorder;
+      return '<div class="line car-part"><div class="l">' + partThumb(p) + '<span class="car-part-nm">' + esc(p.name) +
+        '<small>' + esc(p.sku) + ' · ' + p.stock + ' on hand' + (p.reserved ? ', ' + p.reserved + ' held for jobs' : '') + '</small></span></div>' +
+        '<div class="r"><span class="badge ' + (low ? 'b-red' : 'b-green') + '">' + avail(p) + ' available</span>' +
+        '<span class="amt" data-price>' + money(p.price) + '</span>' +
+        '<button class="btn sm" data-action="adjust-stock" data-sku="' + esc(p.sku) + '" data-purchase>Adjust</button></div></div>';
+    }).join("") : '<div class="empty">No parts are filed under ' + esc(label.toLowerCase()) + '.</div>';
+    if(svc.length) body += '<div class="h4">Work you charge for here</div>' + svc.map(function(r){
+      return '<div class="line"><div class="l">' + esc(r.sv.name) + '</div><div class="r"><span class="amt" data-price>' + money(r.sv.price) + '</span></div></div>';
+    }).join("");
+    body += '<p class="car-why">A part is filed by its name, then its category.' + (can("purchase") ? ' To move one, open <b>Adjust</b> and set where on the car it fits.' : '') + '</p>';
+    return '<div class="card car-detail">' + head + body + '</div>';
+  }
+  var ctx = rd.ctx, o = ctx.job, quoting = o && o.stage !== "reception" && o.stage !== "pre-inspection" && isOpenJob(o);
+  if(rd.mode === "life"){
+    var rows = rd.life.items.filter(function(r){ return r.zone === zid; });
+    body = rows.length ? rows.map(function(r){ return lifeItemHTML(r, ctx.v); }).join("")
+      : '<div class="empty">Nothing in ' + esc(label.toLowerCase()) + ' is on the shop\'s service schedule.' + (can("config") ? ' Add it in Settings → Lists.' : '') + '</div>';
+    if(o && isOpenJob(o)) body += '<button class="btn primary car-open" data-action="car-open-job" data-id="' + o.id + '" data-tab="' + (quoting ? "items" : "overview") + '">' + (quoting ? 'Open the quote' : 'Open the job') + '</button>';
+    return '<div class="card car-detail">' + head + body + '</div>';
+  }
+  var checks = rd.checks[zid] || [], lines = rd.lines[zid] || [];
+  body = checks.length ? checks.map(function(r){
+    var it = r.it, s = CAR_STATUS[it.status], found = it.status === "problem" || it.status === "attention";
+    return '<div class="car-check"><div class="car-check-top"><b>' + esc(it.name) + '</b><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
+      (it.note ? '<p>' + esc(it.note) + '</p>' : '') +
+      (found && quoting ? (answersFinding(o, it, r.idx) ? '<span class="car-q ok">On the quote</span>' : '<span class="car-q">Not on the quote</span>') : '') + '</div>';
+  }).join("") : '<div class="empty">This job\'s checklist has nothing for ' + esc(label.toLowerCase()) + '.</div>';
+  body += '<div class="h4">On the quote</div>' + (lines.length ? lines.map(function(r){
+    var it = r.it, pend = (o.stage === "in-service" || o.stage === "awaiting-payment") && !it.approved;
+    return '<div class="line"><div class="l">' + esc(it.name) + (pend ? ' <span class="badge b-amber">Needs approval</span>' : '') + (it.needsPrice ? ' <span class="badge b-red">Needs pricing</span>' : '') +
+      '<small>' + (it.type === "part" ? "Part · " + esc(it.sku) : "Labor") + ' · Qty ' + it.qty + '</small></div>' +
+      '<div class="r"><span data-price>' + money(it.price * it.qty) + '</span></div></div>';
+  }).join("") : '<div class="empty">Nothing on the quote for this area.</div>');
+  body += '<button class="btn primary car-open" data-action="car-open-job" data-id="' + o.id + '" data-tab="' + (quoting ? "items" : "inspection") + '">' + (quoting ? 'Open the quote' : isOpenJob(o) ? 'Open the inspection' : 'Open the job') + '</button>';
+  return '<div class="card car-detail">' + head + body + '</div>';
+}
+function carLegendHTML(mode){
+  var keys = mode === "parts" ? [["low","Low stock"],["stocked","Stocked"],["empty","None filed"]]
+    : mode === "life" ? [["overdue","Overdue"],["soon","Due soon"],["ok","OK"],["unknown","No record"]]
+    : [["problem","Problem"],["attention","Attention"],["good","Good"],["unchecked","Not checked"]];
+  return keys.map(function(k){ return '<span><i class="dot s-' + k[0] + '"></i>' + k[1] + '</span>'; }).join("");
+}
+function carPinsHTML(rd){
+  $$("#carPins .car-pin").forEach(function(el){
+    var id = el.dataset.zone, st = rd.status[id] || (rd.mode === "parts" ? "empty" : "none");
+    var flag = ["problem","attention","overdue","soon","low"].indexOf(st) > -1;
+    el.className = "car-pin s-" + st + (flag ? " flag" : "") + (state.carZone === id ? " on" : "") + (car3.hover === id ? " hover" : "");
+    el.setAttribute("aria-label", carZone(id).label + ": " + CAR_STATUS[st][0]);
+    el.setAttribute("aria-pressed", state.carZone === id ? "true" : "false");
+  });
+}
+function renderCar(){
+  if(!$("#carStage")) $("#v-car").innerHTML = carShellHTML();
+  if(!CAR_MODES.some(function(m){ return m[0] === state.carMode; })) state.carMode = "inspection";
+  var rd = carReading();
+  if(state.carZone && !(state.carZone in rd.status)) state.carZone = null;
+  $("#carTop").innerHTML = carTopHTML(rd);
+  $("#carSide").innerHTML = state.carZone ? carDetailHTML(rd, state.carZone) : carListHTML(rd);
+  $("#carLegend").innerHTML = carLegendHTML(rd.mode);
+  $("#carXray").setAttribute("aria-pressed", state.carXray ? "true" : "false");
+  carPinsHTML(rd);
+  car3Load();
+  car3Sync(rd);
+  carMsg();
+  carStart();
+}
+function carStep(d){
+  var i = CAR_ZONES.map(function(z){ return z.id; }).indexOf(state.carZone);
+  state.carZone = CAR_ZONES[(i + d + CAR_ZONES.length) % CAR_ZONES.length].id;
+  renderCar();
+}
+
+/* ---- the car's details, and service done elsewhere ---- */
+var PAINT_SWATCHES = [["#F1F2EF","White"],["#B9BEC3","Silver"],["#6B7177","Grey"],["#1D2023","Black"],["#A3231D","Red"],["#1F4C8C","Blue"],["#7A5A3C","Brown"]];
+function modalVehicle(c, v){
+  if(!can("checkin")){ toast("Ask someone who checks cars in to change this", true); return; }
+  var guess = bodyGuess(v.model);
+  var body = '<p style="margin:0 0 12px"><span class="plate">' + esc(v.plate) + '</span>' + esc(v.model) + ' · ' + esc(c.name) + '</p>' +
+    field("Body shape", '<select name="body">' + opt("", "Work it out from the model (" + bodyLabel(guess) + ")", !v.body) +
+      BODY_TYPES.map(function(b){ return opt(b[0], b[1], v.body === b[0]); }).join("") + '</select>') +
+    '<div class="field"><label>Paint colour</label><div class="swatches">' +
+      PAINT_SWATCHES.map(function(s){ return '<button type="button" class="swatch' + (String(v.color || "").toUpperCase() === s[0] ? ' active' : '') + '" style="background:' + s[0] + '" data-action="veh-color" data-c="' + s[0] + '" aria-label="' + s[1] + '" title="' + s[1] + '"></button>'; }).join("") +
+      '<input type="color" id="vehColorPick" value="' + esc(v.color || "#6B7177") + '" aria-label="Another colour">' +
+      '<button type="button" class="btn sm" data-action="veh-color" data-c="">Not set</button></div>' +
+      '<input type="hidden" name="color" id="vehColor" value="' + esc(v.color || "") + '">' +
+      '<p class="img-note" id="vehColorNote">' + (v.color ? 'Shown on the 3D car.' : 'Not set, so the 3D car is shown in graphite.') + '</p></div>' +
+    imageField(v.photo || "", "Take one on a phone and the paint colour is picked from it. Check it, because light and background can fool it.", true);
+  openModal("Car details", body, "Save", function(fd){
+    var b = fd.get("body"), col = String(fd.get("color") || ""), photo = fd.get("image") || "";
+    if(col && !/^#[0-9a-f]{6}$/i.test(col)) return "Pick a paint colour from the swatches.";
+    if(b) v.body = b; else delete v.body;
+    if(col) v.color = col.toUpperCase(); else delete v.color;
+    if(photo) v.photo = photo; else delete v.photo;
+    toast("Car details saved"); refresh();
+  }, function(form){
+    var pick = form.querySelector("#vehColorPick");
+    if(pick) pick.addEventListener("input", function(){ setVehColor(pick.value, "Your colour."); });
+    wireImagePicker(form, {max:360, onImage:function(url){
+      photoColor(url, function(hex){
+        if(hex) setVehColor(hex, "Picked from the photo — change it if it looks wrong.");
+        else { var n = $("#vehColorNote"); if(n) n.textContent = "Could not pick out one colour from that photo. Choose it below."; }
+      });
+    }});
+  });
+}
+function setVehColor(hex, note){
+  var h = $("#vehColor"), n = $("#vehColorNote"), p = $("#vehColorPick");
+  if(h) h.value = hex;
+  if(p && hex) p.value = hex.toLowerCase();
+  if(n) n.textContent = hex ? note : "Not set, so the 3D car is shown in graphite.";
+  $$("#modalBody .swatch").forEach(function(s){ s.classList.toggle("active", !!hex && s.dataset.c === hex.toUpperCase()); });
+}
+/* The colour that covers most of the middle of the photo, where the bodywork
+   usually is. Glass, tyres and sky sit round the edges and count for less. If
+   no colour clearly wins, it says so rather than guess. */
+function photoColor(url, cb){
+  var img = new Image();
+  img.onerror = function(){ cb(null); };
+  img.onload = function(){
+    try {
+      var W = 64, H = Math.max(1, Math.round(64 * img.height / img.width)), cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      var g = cv.getContext("2d"); g.drawImage(img, 0, 0, W, H);
+      var px = g.getImageData(0, 0, W, H).data, bins = {}, total = 0;
+      for(var y = 0; y < H; y++) for(var x = 0; x < W; x++){
+        var dx = (x / W - 0.5) / 0.32, dy = (y / H - 0.58) / 0.26, wgt = Math.exp(-(dx * dx + dy * dy));
+        var i = (y * W + x) * 4, r = px[i], gg = px[i + 1], b = px[i + 2], key = (r >> 5) + "," + (gg >> 5) + "," + (b >> 5);
+        var bin = bins[key] || (bins[key] = {w:0, r:0, g:0, b:0});
+        bin.w += wgt; bin.r += r * wgt; bin.g += gg * wgt; bin.b += b * wgt; total += wgt;
+      }
+      var best = null;
+      Object.keys(bins).forEach(function(k){ if(!best || bins[k].w > best.w) best = bins[k]; });
+      if(!best || best.w / total < 0.14){ cb(null); return; }
+      cb("#" + [best.r, best.g, best.b].map(function(c){ return ("0" + Math.round(c / best.w).toString(16)).slice(-2); }).join("").toUpperCase());
+    } catch(e){ cb(null); }
+  };
+  img.src = url;
+}
+function modalLifeRecord(v, item){
+  if(!can("checkin")){ toast("Ask someone who checks cars in to record this", true); return; }
+  var rec = (v.service || {})[item.id] || {}, life = serviceLife(v), month = rec.at ? rec.at.slice(0, 7) : "";
+  var body = '<p style="margin:0 0 4px;font-weight:600">' + esc(item.name) + ' · ' + esc(v.plate) + '</p>' +
+    '<p class="img-note" style="margin:0 0 12px">For work done before the car came to you, or somewhere else. The shop does it ' + intervalText(item) + '.</p>' +
+    '<div class="field-row">' + field("Odometer then (km)", '<input type="number" name="km" min="0" step="1"' + (item.km ? ' required' : '') + ' value="' + (typeof rec.km === "number" ? rec.km : "") + '" placeholder="' + (life.read.km ? Math.max(0, life.read.km - 5000) : 60000) + '">') +
+      field("Month done", '<input type="month" name="month" required value="' + esc(month) + '">') + '</div>' +
+    '<p class="img-note">Roughly is fine — the month and the odometer to the nearest thousand. A later job here that does the same work takes over from this.</p>';
+  openModal("Record service done elsewhere", body, "Save", function(fd){
+    var m = String(fd.get("month") || ""), kmRaw = String(fd.get("km") || "").trim(), km = kmRaw === "" ? null : Number(kmRaw);
+    if(!/^\d{4}-\d{2}$/.test(m)) return "Enter the month it was done.";
+    var at = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 15).getTime();
+    if(at > Date.now()) return "That month has not happened yet.";
+    if(km !== null && (isNaN(km) || km < 0)) return "Enter the odometer reading in km.";
+    if(item.km && km === null) return "This is due by distance, so the odometer reading is needed.";
+    if(km !== null){
+      var mine = DB.orders.filter(function(o){ return o.vehicleId === v.id; });
+      var before = mine.filter(function(o){ return new Date(o.createdAt).getTime() < at && Number(o.mileage) > km; })[0];
+      var after = mine.filter(function(o){ return new Date(o.createdAt).getTime() > at && Number(o.mileage) < km; })[0];
+      if(before) return "That is lower than the " + fmtKm(Number(before.mileage)) + " this car showed at " + before.id + ", which came before it.";
+      if(after) return "That is higher than the " + fmtKm(Number(after.mileage)) + " this car showed at " + after.id + ", which came after it.";
+    }
+    v.service = v.service || {};
+    v.service[item.id] = {at:new Date(at).toISOString(), saved:nowISO(), by:me().id};
+    if(km !== null) v.service[item.id].km = Math.round(km);
+    toast(item.name + " recorded"); refresh();
+  });
+}
+
+/* ---- the 3D layer ----
+   three.js is fetched the first time this page opens rather than with the app:
+   it is 600KB that no other page needs. It is version-pinned and integrity-
+   checked, the same as Chart.js. With no network or no WebGL the stage says
+   so, and the list beside it still does the whole job. */
+var THREE_SRC = "https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js";
+var THREE_SRI = "sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R";
+/* The shapes, in metres: nose along +x, roof along +y, the driver's (right) side
+   on +z. x0/x1 are the tail and the nose, fa/ra the axles, wr the wheel radius.
+   top is the line of the bonnet, waist and boot; roof the glasshouse over it,
+   from gh[0] to gh[1]; the roof is painted between roofAt[0] and roofAt[1].
+   lift raises everything under the skin for the taller bodies. */
+var CAR_BODIES = {
+  sedan:{x0:-2.28, x1:2.31, fa:1.36, ra:-1.36, wr:0.323, w:0.9, sill:0.215, lift:0, head:0.645, tail:0.8, plate:[0.4,0.6], seats:[0,-0.66],
+    top:[[-2.28,0.89],[-2.05,0.935],[-1.62,0.955],[-0.5,0.93],[0.6,0.905],[1.0,0.89],[1.5,0.835],[2.0,0.76],[2.31,0.7]],
+    roof:[[-1.68,0.95],[-1.45,1.07],[-1.15,1.235],[-0.85,1.36],[-0.45,1.405],[0,1.4],[0.3,1.335],[0.62,1.16],[0.88,0.995],[1.04,0.9]],
+    gh:[-1.68,1.04], gw:0.8, roofAt:[-0.85,0.3]},
+  hatch:{x0:-1.98, x1:2.05, fa:1.25, ra:-1.25, wr:0.305, w:0.87, sill:0.2, lift:0, head:0.64, tail:0.97, plate:[0.4,0.62], seats:[0,-0.78],
+    top:[[-1.98,0.86],[-1.9,0.93],[-1.6,0.95],[-0.5,0.925],[0.5,0.9],[0.95,0.88],[1.4,0.82],[1.8,0.75],[2.05,0.69]],
+    roof:[[-1.93,0.94],[-1.89,1.16],[-1.78,1.36],[-1.5,1.43],[-0.5,1.45],[0.1,1.43],[0.35,1.35],[0.65,1.15],[0.85,1.0],[0.98,0.89]],
+    gh:[-1.93,0.98], gw:0.78, roofAt:[-1.72,0.3]},
+  suv:{x0:-2.25, x1:2.3, fa:1.38, ra:-1.33, wr:0.36, w:0.93, sill:0.4, lift:0.2, head:0.9, tail:1.1, plate:[0.62,0.86], seats:[-0.05,-0.85],
+    top:[[-2.25,1.06],[-2.15,1.13],[-1.8,1.16],[-0.5,1.14],[0.6,1.12],[1.0,1.11],[1.5,1.07],[2.0,1.0],[2.3,0.93]],
+    roof:[[-2.12,1.17],[-2.08,1.42],[-1.97,1.64],[-1.65,1.71],[-0.5,1.73],[0.15,1.72],[0.4,1.64],[0.7,1.44],[0.92,1.25],[1.06,1.11]],
+    gh:[-2.12,1.06], gw:0.82, roofAt:[-1.95,0.38]},
+  mpv:{x0:-2.4, x1:2.35, fa:1.45, ra:-1.45, wr:0.33, w:0.9, sill:0.27, lift:0.08, head:0.72, tail:1.02, plate:[0.42,0.72], seats:[0.4,-0.55],
+    top:[[-2.4,0.96],[-2.3,1.0],[-1.9,1.02],[0,1.0],[1.2,0.98],[1.6,0.95],[2.0,0.86],[2.35,0.76]],
+    roof:[[-2.3,1.03],[-2.27,1.4],[-2.18,1.74],[-1.9,1.83],[-0.5,1.85],[0.5,1.83],[0.85,1.76],[1.15,1.53],[1.45,1.2],[1.62,0.98]],
+    gh:[-2.3,1.62], gw:0.82, roofAt:[-2.15,0.8]},
+  pickup:{x0:-2.65, x1:2.6, fa:1.55, ra:-1.55, wr:0.38, w:0.95, sill:0.45, lift:0.25, head:0.95, tail:1.0, plate:[0.7,0.78], seats:[0.15,-0.5], bed:[-2.6,-0.84],
+    top:[[-2.65,1.12],[-2.55,1.15],[-0.8,1.15],[0.6,1.14],[1.1,1.13],[1.6,1.1],[2.2,1.03],[2.6,0.96]],
+    roof:[[-0.78,1.17],[-0.73,1.5],[-0.62,1.8],[-0.3,1.86],[0.2,1.86],[0.45,1.79],[0.75,1.56],[0.98,1.33],[1.12,1.14]],
+    gh:[-0.78,1.12], gw:0.84, roofAt:[-0.62,0.45]}
+};
+/* Where each area's pin sits and where the camera goes to look, given on the
+   sedan and carried to any body by the part of the car it belongs to: the
+   front axle, the nose, the windscreen, the wheels or the middle. */
+var CAR_SPOTS = {
+  engine:     {at:"fa",   pin:[1.5,0.9,0.02],    look:[1.5,0.55,0],     dir:[1,1.3,0.75],    r:3.1},
+  battery:    {at:"fa",   pin:[1.8,0.82,0.5],    look:[1.75,0.62,0.45], dir:[0.6,1.15,1],    r:2.2},
+  suspension: {at:"fa",   pin:[1.36,0.86,0.58],  look:[1.36,0.55,0.5],  dir:[0.3,0.6,1],     r:2.3},
+  cooling:    {at:"nose", pin:[2.18,0.46,-0.28], look:[2.0,0.5,0],      dir:[1,0.45,-0.4],   r:2.6},
+  lights:     {at:"nose", pin:[2.2,0.64,0.58],   look:[2.0,0.6,0.25],   dir:[1,0.35,0.7],    r:2.9},
+  brakes:     {at:"fw",   pin:[1.36,0.32,0.98],  look:[1.36,0.36,0.72], dir:[0.4,0.32,1],    r:2.0},
+  tyres:      {at:"rw",   pin:[-1.36,0.62,0.9],  look:[-1.36,0.34,0.78],dir:[-0.3,0.4,1],    r:2.3},
+  glass:      {at:"ws",   pin:[0.64,1.1,0.0],    look:[0.55,1.0,0],     dir:[1,0.8,0.32],    r:3.4},
+  cabin:      {at:"ws",   pin:[0.18,0.98,0.32],  look:[0.25,0.8,0],     dir:[0.3,1.4,0.85],  r:3.0},
+  underbody:  {at:"mid",  pin:[-0.5,0.13,0.84],  look:[-0.2,0.2,0],     dir:[0.12,0.07,1],   r:4.6}
+};
+function carSpot(S, zid){
+  var s = CAR_SPOTS[zid], B = CAR_BODIES.sedan, dx = 0, dy = S.lift, k = S.wr / B.wr;
+  function p(a){ return [a[0] + dx, a[1] + dy, a[2]]; }
+  if(s.at === "fa") dx = S.fa - B.fa;
+  else if(s.at === "nose"){ dx = S.x1 - B.x1; dy = (S.head - B.head) * (zid === "lights" ? 1 : 0.85); }
+  else if(s.at === "ws") dx = S.gh[1] - B.gh[1];
+  else if(s.at === "mid") dx = (S.fa + S.ra) / 2;
+  else {
+    var ax = s.at === "fw" ? S.fa : S.ra, track = S.w - 0.105;
+    return {pin:[ax, B.wr + (s.pin[1] - B.wr) * k + (S.wr - B.wr), track + (s.pin[2] - 0.795) * k],
+            look:[ax, s.look[1] * k, track + (s.look[2] - 0.795)], dir:s.dir, r:s.r * Math.max(1, k)};
+  }
+  if(s.at === "ws"){ dy = carCurve(S.top)(S.gh[1] - 0.4) - carCurve(B.top)(B.gh[1] - 0.4); }
+  if(s.at === "mid") dy = S.sill - B.sill;
+  return {pin:p(s.pin), look:p(s.look), dir:s.dir, r:s.r};
+}
+var car3 = {phase:"idle", raf:0, rd:null, hover:null};
+
+function carMsg(){
+  var m = $("#carMsg"); if(!m) return;
+  var p = car3.phase;
+  var text = p === "idle" || p === "loading" ? '<div><span class="car-spin"></span>Loading the 3D car…</div>'
+    : p === "failed" ? '<div>The 3D car could not load — this device may be offline.<br>The list still has everything.</div>'
+    : p === "nogl" ? '<div>This browser cannot draw 3D graphics.<br>The list still has everything.</div>' : '';
+  m.innerHTML = text; m.hidden = !text;
+}
+function car3Load(){
+  if(car3.phase !== "idle") return;
+  if(window.THREE){ car3Init(); return; }
+  car3.phase = "loading";
+  var s = document.createElement("script");
+  s.src = THREE_SRC; s.integrity = THREE_SRI; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
+  s.onload = function(){ car3Init(); };
+  s.onerror = function(){ car3.phase = "failed"; carMsg(); };
+  document.head.appendChild(s);
+}
+function carStart(){ if(car3.phase === "ready" && !car3.raf) car3.raf = requestAnimationFrame(car3Frame); }
+function carStop(){ if(car3.raf){ cancelAnimationFrame(car3.raf); car3.raf = 0; } }
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+function car3Init(){
+  var T = window.THREE, host = $("#carCanvas"), k = car3, renderer;
+  if(!T || !host){ k.phase = "failed"; carMsg(); return; }
+  try { renderer = new T.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:false}); }
+  catch(e){ k.phase = "nogl"; carMsg(); return; }
+  T.ColorManagement.legacyMode = false;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+
+  var scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1.6, 0.1, 100);
+  var pmrem = new T.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(car3Studio(T), 0.03).texture;
+  pmrem.dispose();
+  scene.add(new T.HemisphereLight(0xffffff, 0x2a2f33, 0.5));
+  var key = new T.DirectionalLight(0xffffff, 1.6);
+  key.position.set(3, 7.5, 4.5); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  var sc = key.shadow.camera; sc.left = -3.6; sc.right = 3.6; sc.top = 3.6; sc.bottom = -3.6; sc.near = 2; sc.far = 18;
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+  scene.add(key);
+  var fill = new T.DirectionalLight(0xdde6f0, 0.55); fill.position.set(-5, 3, -4); scene.add(fill);
+  var ground = new T.Mesh(new T.CircleGeometry(9, 64), new T.ShadowMaterial({opacity:0.2}));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  // A soft contact shadow, so the tyres sit on the floor even where the shadow map blurs.
+  var blob = new T.Mesh(new T.PlaneGeometry(5.6, 2.6), new T.MeshBasicMaterial({map:car3Blob(T), transparent:true, depthWrite:false, opacity:0.6}));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.003; scene.add(blob);
+
+  k.T = T; k.renderer = renderer; k.scene = scene; k.camera = camera; k.host = host; k.blob = blob;
+  k.canvas = renderer.domElement;
+  k.ray = new T.Raycaster(); k.v2 = new T.Vector2(); k.v3 = new T.Vector3(); k.dir = new T.Vector3();
+  k.view = {tx:0, ty:0.62, tz:0, th:0.8, ph:1.2, r:7};
+  k.ptrs = {}; k.moved = 0; k.dirty = true; k.flagged = []; k.pulseUntil = 0; k.w = 0; k.h = 0; k.started = false; k.lastSel = undefined;
+  k.reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  car3Events();
+  if(window.matchMedia){
+    var dark = window.matchMedia("(prefers-color-scheme: dark)");
+    var resync = function(){ if(k.rd) car3Sync(k.rd); };
+    if(dark.addEventListener) dark.addEventListener("change", resync); else if(dark.addListener) dark.addListener(resync);
+  }
+  k.phase = "ready";
+  $("#carStage").classList.add("ready");
+  car3Size();
+  if(k.rd) car3Sync(k.rd);
+  carMsg();
+  if(state.view === "car") carStart();
+}
+
+// The reflections. Three soft boxes over a grey cyclorama, baked once into an
+// environment map; it is what makes the paint and the metal read as material.
+function car3Studio(T){
+  var s = new T.Scene(), g = new T.SphereGeometry(30, 32, 16), p = g.attributes.position, cols = [];
+  var top = new T.Color(0xf2f4f6), mid = new T.Color(0x8e979f), low = new T.Color(0x24282c), c = new T.Color();
+  for(var i = 0; i < p.count; i++){
+    var y = p.getY(i) / 30;
+    if(y > 0) c.copy(mid).lerp(top, y); else c.copy(low).lerp(mid, 1 + y);
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+  s.add(new T.Mesh(g, new T.MeshBasicMaterial({vertexColors:true, side:T.BackSide})));
+  [[0,14,0, 18,9, -Math.PI/2,0], [14,5,7, 9,5, 0,-Math.PI/2.3], [-13,6,-6, 11,4, 0,Math.PI/2.6]].forEach(function(b){
+    var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({side:T.DoubleSide}));
+    m.material.color.setScalar(3);
+    m.position.set(b[0], b[1], b[2]); m.rotation.set(b[5], b[6], 0);
+    s.add(m);
+  });
+  return s;
+}
+function car3Blob(T){
+  var c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  var g = c.getContext("2d"), r = g.createRadialGradient(128, 64, 4, 128, 64, 64);
+  r.addColorStop(0, "rgba(0,0,0,0.55)"); r.addColorStop(0.55, "rgba(0,0,0,0.22)"); r.addColorStop(1, "rgba(0,0,0,0)");
+  g.setTransform(2, 0, 0, 1, -128, 0);
+  g.fillStyle = r; g.fillRect(0, 0, 256, 128);
+  return new T.CanvasTexture(c);
+}
+function car3Plate(T, text){
+  var c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  var g = c.getContext("2d");
+  g.fillStyle = "#111315"; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = "#cfd4d8"; g.lineWidth = 6; g.strokeRect(9, 9, 494, 110);
+  g.fillStyle = "#f3f5f7"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "700 62px 'Space Grotesk', 'Inter', system-ui, sans-serif";
+  g.fillText(text, 256, 68, 460);
+  var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+  return t;
+}
+
+/* ---- the model ----
+   Built from code rather than loaded, so there is no asset to host and every
+   piece knows which area it belongs to. The body and the glasshouse are lofts:
+   a rounded cross-section swept from tail to nose, which shares its vertices
+   and so shades smooth without any clean-up. */
+function carCurve(pts){
+  return function(x){
+    var n = pts.length, i = 0;
+    if(x <= pts[0][0]) return pts[0][1];
+    if(x >= pts[n - 1][0]) return pts[n - 1][1];
+    while(x > pts[i + 1][0]) i++;
+    var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    var span = p2[0] - p1[0], t = (x - p1[0]) / span, t2 = t * t, t3 = t2 * t;
+    var m1 = (p2[1] - p0[1]) / (p2[0] - p0[0]) * span, m2 = (p3[1] - p1[1]) / (p3[0] - p1[0]) * span;
+    return (2*t3 - 3*t2 + 1) * p1[1] + (t3 - 2*t2 + t) * m1 + (-2*t3 + 3*t2) * p2[1] + (t3 - t2) * m2;
+  };
+}
+// A rounded rectangle across the car, as [y, z, part] points: bottom centre
+// first, round the +z side, over the top and back down -z. Part says which band
+// a point is in (3 bottom, 0 side, 1 top corner, 2 top) so faces can be split
+// into paint and glass along clean lines.
+function carRing(yb, yt, wb, wt, rb, rt, k){
+  var h = Math.max(yt - yb, 1e-4), half = [], i, a;
+  rt = Math.max(1e-4, Math.min(rt, h * 0.7, wt * 0.9));
+  rb = Math.max(1e-4, Math.min(rb, h - rt, wb * 0.9));
+  half.push([yb, 0, 3], [yb, (wb - rb) * 0.5, 3]);
+  for(i = 0; i <= k; i++){ a = -Math.PI / 2 + Math.PI / 2 * i / k; half.push([yb + rb + rb * Math.sin(a), wb - rb + rb * Math.cos(a), 3]); }
+  for(i = 1; i < 3; i++) half.push([yb + rb + (yt - rt - yb - rb) * i / 3, wb + (wt - wb) * i / 3, 0]);
+  for(i = 0; i <= k; i++){ a = Math.PI / 2 * i / k; half.push([yt - rt + rt * Math.sin(a), wt - rt + rt * Math.cos(a), 1]); }
+  half.push([yt, (wt - rt) * 0.5, 2]);
+  var ring = half.concat([[yt, 0, 2]]);
+  for(i = half.length - 1; i > 0; i--) ring.push([half[i][0], -half[i][1], half[i][2]]);
+  return ring;
+}
+function carLoft(T, xs, ringOf, groupOf, warp){
+  var pos = [], parts = null, n = 0, groups = {};
+  xs.forEach(function(x){
+    var ring = ringOf(x); n = ring.length; parts = ring.map(function(p){ return p[2]; });
+    ring.forEach(function(p){ pos.push(x, p[0], p[1]); });
+  });
+  if(warp) for(var v = 0; v < pos.length; v += 3) warp(pos, v);
+  for(var i = 0; i < xs.length - 1; i++){
+    for(var j = 0; j < n; j++){
+      var j2 = (j + 1) % n, a = i * n + j, b = i * n + j2, c = a + n, d = b + n;
+      var gi = groupOf((xs[i] + xs[i + 1]) / 2, Math.min(parts[j], parts[j2]));
+      (groups[gi] = groups[gi] || []).push(a, c, b, b, c, d);
+    }
+  }
+  var g = new T.BufferGeometry(), index = [];
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  Object.keys(groups).sort().forEach(function(gi){ g.addGroup(index.length, groups[gi].length, +gi); index = index.concat(groups[gi]); });
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+function carStations(x0, x1, end, cuts, step){
+  var xs = [], i, n = 18;
+  for(i = 0; i <= n; i++){ xs.push(x0 + end * Math.pow(i / n, 2)); xs.push(x1 - end * Math.pow(i / n, 2)); }
+  for(var x = x0 + end; x < x1 - end; x += step) xs.push(x);
+  cuts.forEach(function(c){ [-0.025, -0.012, -0.003, 0.003, 0.012, 0.025].forEach(function(o){ xs.push(c + o); }); });
+  xs.sort(function(a, b){ return a - b; });
+  return xs.filter(function(x, ix){ return ix === 0 || x - xs[ix - 1] > 0.0015; });
+}
+
+function car3Build(T, S, paint){
+  var root = new T.Group(), mats = {}, pick = [], shell = [];
+  var B = CAR_BODIES.sedan, L = S.lift, F = S.fa - B.fa, N = S.x1 - B.x1, R = S.x0 - B.x0, W = S.gh[1] - B.gh[1];
+  var paintCol = new T.Color(paint || "#30373D"), hsl = {};
+  paintCol.getHSL(hsl);
+  var base = {
+    // Pale paint reads chalky with metal in it, dark paint flat without.
+    paint: new T.MeshPhysicalMaterial({color:paintCol, metalness:hsl.l > 0.55 ? 0.15 : 0.55, roughness:0.3, clearcoat:1, clearcoatRoughness:0.06, side:T.DoubleSide}),
+    glass: new T.MeshPhysicalMaterial({color:0x0d1216, metalness:0.1, roughness:0.04, transparent:true, opacity:0.66, clearcoat:1}),
+    trim: new T.MeshStandardMaterial({color:0x15181b, roughness:0.62, side:T.DoubleSide}),
+    rubber: new T.MeshStandardMaterial({color:0x1b1d20, roughness:0.88}),
+    chrome: new T.MeshStandardMaterial({color:0xd8dce0, metalness:1, roughness:0.18}),
+    steel: new T.MeshStandardMaterial({color:0x8f969d, metalness:0.85, roughness:0.36}),
+    alu: new T.MeshStandardMaterial({color:0xc2c7cc, metalness:0.9, roughness:0.28}),
+    dark: new T.MeshStandardMaterial({color:0x3a4046, metalness:0.35, roughness:0.5}),
+    plastic: new T.MeshStandardMaterial({color:0x50575e, roughness:0.68}),
+    blue: new T.MeshStandardMaterial({color:0x2c5c8f, metalness:0.3, roughness:0.45}),
+    fabric: new T.MeshStandardMaterial({color:0x3d4349, roughness:0.95}),
+    fluid: new T.MeshPhysicalMaterial({color:0xe4ebef, roughness:0.15, transparent:true, opacity:0.7}),
+    red: new T.MeshStandardMaterial({color:0xb3261e, roughness:0.4}),
+    head: new T.MeshStandardMaterial({color:0xf2f6fa, emissive:0xdde8ff, emissiveIntensity:0.6, roughness:0.12, metalness:0.2}),
+    tail: new T.MeshStandardMaterial({color:0x6e0c10, emissive:0xd11820, emissiveIntensity:0.55, roughness:0.22})
+  };
+  // Every area gets its own copy of a material, so it can glow on its own.
+  function M(zone, key){
+    if(!zone) return base[key];
+    var bag = mats[zone] || (mats[zone] = []);
+    var m = bag.filter(function(x){ return x.userData.key === key; })[0];
+    if(!m){
+      m = base[key].clone();
+      m.userData = {key:key, em:m.emissive.clone(), ei:m.emissiveIntensity, op:m.opacity, tr:m.transparent};
+      bag.push(m);
+    }
+    return m;
+  }
+  function add(geo, key, zone, pos, rot, parent){
+    var mesh = new T.Mesh(geo, M(zone, key));
+    if(pos) mesh.position.set(pos[0], pos[1], pos[2]);
+    if(rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    if(zone){ mesh.userData.zone = zone; pick.push(mesh); }
+    (parent || root).add(mesh);
+    return mesh;
+  }
+  function tube(pts, r, key, zone, closed, parent){
+    var curve = new T.CatmullRomCurve3(pts.map(function(p){ return new T.Vector3(p[0], p[1], p[2]); }), !!closed);
+    return add(new T.TubeGeometry(curve, pts.length * 14, r, 10, !!closed), key, zone, null, null, parent);
+  }
+  function cyl(r1, r2, h, axis){
+    var g = new T.CylinderGeometry(r1, r2, h, 28);
+    if(axis === "x") g.rotateZ(Math.PI / 2); else if(axis === "z") g.rotateX(Math.PI / 2);
+    return g;
+  }
+  function box(x, y, z){ return new T.BoxGeometry(x, y, z); }
+  // Groups that carry the sedan's layout to this body: under the bonnet goes
+  // with the front axle, the radiator and lamps with the nose, the cabin with
+  // the windscreen, the silencer with the tail.
+  function frame(dx, dy){ var g = new T.Group(); g.position.set(dx, dy, 0); root.add(g); return g; }
+  var front = frame(F, L), nose = frame(N, (S.head - B.head) * 0.85), cabin = frame(W, L);
+
+  /* body */
+  var top = carCurve(S.top), ar = S.wr + 0.077, cy = S.wr - 0.003, WHEELS = [S.fa, S.ra], END = 0.2;
+  var sill = carCurve([[S.x0, S.sill + 0.095], [S.x0 + 0.2, S.sill + 0.035], [S.x0 + 0.48, S.sill], [S.x1 - 0.51, S.sill], [S.x1 - 0.19, S.sill + 0.03], [S.x1, S.sill + 0.085]]);
+  var plan = carCurve([[S.x0, S.w - 0.11], [S.x0 + 0.28, S.w - 0.03], [S.x0 + 0.78, S.w], [S.x1 - 0.91, S.w], [S.x1 - 0.41, S.w - 0.025], [S.x1 - 0.11, S.w - 0.08], [S.x1, S.w - 0.12]]);
+  function arch(x){ var y = -1; WHEELS.forEach(function(w){ var d = Math.abs(x - w); if(d < ar) y = Math.max(y, cy + Math.sqrt(ar * ar - d * d)); }); return y; }
+  function flare(x){ var f = 0; WHEELS.forEach(function(w){ var d = (x - w) / (ar + 0.22); if(d * d < 1) f = Math.max(f, 0.018 * (1 - d * d)); }); return f; }
+  function ends(x){
+    var d = x > S.x1 - END ? (x - S.x1 + END) / END : x < S.x0 + END ? (S.x0 + END - x) / END : 0;
+    return Math.pow(1 - Math.pow(Math.min(1, d), 3.2), 1 / 3.2);
+  }
+  var openTop = function(x){ return (x > S.gh[0] + 0.12 && x < S.gh[1] - 0.07) || (S.bed && x > S.bed[0] && x < S.bed[1]); };
+  var bodyGeo = carLoft(T, carStations(S.x0, S.x1, END, [S.ra - ar, S.ra + ar, S.fa - ar, S.fa + ar], 0.03), function(x){
+    var yb = Math.max(sill(x), arch(x)), yt = top(x), w = plan(x) + flare(x), s = ends(x), ym = (yb + yt) / 2;
+    if(s < 1){ yb = ym - (ym - yb) * s; yt = ym + (yt - ym) * s; }
+    return carRing(yb, yt, Math.max(1e-3, (w - 0.015) * s), Math.max(1e-3, (w - 0.08) * s), 0.05 * s + 1e-3, 0.15 * s + 1e-3, 6);
+  }, function(x, part){
+    // the top is open over the cabin, so the seats show through the glass, and over a pickup's bed
+    return part === 2 && openTop(x) ? 1 : 0;
+  }, function(p, v){
+    // lean the nose back at the bonnet edge and tuck the chin; round off the tail
+    var x = p[v], y = p[v + 1], f, hy = S.head - 0.145, ty = S.tail - 0.06;
+    if(x > S.x1 - 0.46){ f = Math.min(1, (x - S.x1 + 0.46) / 0.46); p[v] -= f * (0.11 * Math.pow(Math.max(0, (y - hy) / 0.22), 2) + 0.06 * Math.pow(Math.max(0, (S.sill + 0.2 - y) / 0.2), 2)); }
+    if(x < S.x0 + 0.38){ f = Math.min(1, (S.x0 + 0.38 - x) / 0.38); p[v] += f * (0.07 * Math.pow(Math.max(0, (y - ty) / 0.2), 2) + 0.05 * Math.pow(Math.max(0, (S.sill + 0.2 - y) / 0.2), 2)); }
+  });
+  var hide = new T.MeshBasicMaterial({visible:false});
+  var body = new T.Mesh(bodyGeo, [base.paint, hide]);
+  body.castShadow = true; body.receiveShadow = true; root.add(body);
+  body.updateMatrixWorld(true);
+  var rc = new T.Raycaster(), rv = new T.Vector3(), rd = new T.Vector3();
+  // Where the skin is, at a height and a width, across the nose (+1) or the tail (-1).
+  function skin(end, y, z){
+    rc.set(rv.set(end > 0 ? S.x1 + 1 : S.x0 - 1, y, z), rd.set(-end, 0, 0));
+    var h = rc.intersectObject(body, false)[0];
+    return h ? h.point.x : end > 0 ? S.x1 : S.x0;
+  }
+  if(S.bed) shell.push(add(box(S.bed[1] - S.bed[0], 0.04, (S.w - 0.1) * 2), "trim", null, [(S.bed[0] + S.bed[1]) / 2, S.sill + 0.42, 0]));
+
+  /* glasshouse: glass all round, a painted roof and pillars, and the windscreen
+     as its own material so the glass area can light up on its own */
+  var roof = carCurve(S.roof), g0 = S.gh[0], g1 = S.gh[1];
+  var hx = [];
+  for(var x = g0; x < g1; x += 0.03) hx.push(x);
+  hx = hx.concat([S.roofAt[0], S.roofAt[1], g1]).sort(function(a, b){ return a - b; }).filter(function(v, ix, arr){ return ix === 0 || v - arr[ix - 1] > 0.004; });
+  var wind = M("glass", "glass");
+  var houseGeo = carLoft(T, hx, function(x){
+    var yb = top(x) - 0.05, yt = (x <= g0 + 0.001 || x >= g1 - 0.001) ? yb + 5e-4 : Math.max(roof(x), yb + 5e-4), w = S.gw * Math.min(1, 0.82 + (x - g0) * 0.6, 0.93 + (g1 - x) * 0.5);
+    return carRing(yb, yt, w, w - 0.19 * Math.min(1, (yt - yb) / 0.42), 0.002, 0.13, 5);
+  }, function(x, part){
+    if(part === 3) return 3;
+    if(part === 0) return 1;
+    if(part === 1) return 0;
+    return x > S.roofAt[1] ? 2 : x < S.roofAt[0] ? 1 : 0;
+  });
+  var house = new T.Mesh(houseGeo, [base.paint, base.glass, wind, hide]);
+  house.castShadow = true;
+  house.userData.zoneByMat = {2:"glass"};
+  pick.push(house); root.add(house);
+
+  /* wheels, brakes and the wheel wells */
+  var ws = S.wr / B.wr, track = S.w - 0.105;
+  var tyreGeo = new T.LatheGeometry([[0.222,-0.098],[0.272,-0.108],[0.305,-0.1],[0.32,-0.07],[0.323,0],[0.32,0.07],[0.305,0.1],[0.272,0.108],[0.222,0.098]]
+    .map(function(p){ return new T.Vector2(p[0], p[1]); }), 64);
+  tyreGeo.rotateX(Math.PI / 2);
+  var linerGeo = new T.CylinderGeometry(ar + 0.005, ar + 0.005, 0.34, 36, 1, true, Math.PI / 2 - 0.4, Math.PI + 0.8);
+  linerGeo.rotateX(Math.PI / 2);
+  WHEELS.forEach(function(wx){
+    [1, -1].forEach(function(side){
+      var g = new T.Group();
+      g.position.set(wx, cy, side * track); g.scale.setScalar(ws);
+      if(wx > 0) g.rotation.y = 0.12;
+      root.add(g);
+      add(tyreGeo, "rubber", "tyres", null, null, g);
+      add(cyl(0.218, 0.218, 0.2, "z"), "dark", "tyres", null, null, g);
+      add(new T.TorusGeometry(0.206, 0.016, 10, 48), "alu", "tyres", [0, 0, side * 0.088], null, g);
+      for(var s = 0; s < 5; s++){
+        var a = s / 5 * Math.PI * 2;
+        add(box(0.17, 0.034, 0.026), "alu", "tyres", [Math.cos(a) * 0.112, Math.sin(a) * 0.112, side * 0.076], [0, 0, a], g);
+      }
+      add(cyl(0.052, 0.058, 0.04, "z"), "alu", "tyres", [0, 0, side * 0.078], null, g);
+      add(cyl(0.175, 0.175, 0.024, "z"), "steel", "brakes", [0, 0, side * 0.01], null, g);
+      add(cyl(0.085, 0.085, 0.05, "z"), "dark", "brakes", [0, 0, side * 0.02], null, g);
+      var ca = Math.PI * 0.78;
+      add(box(0.06, 0.15, 0.07), "red", "brakes", [Math.cos(ca) * 0.15, Math.sin(ca) * 0.15, side * 0.022], [0, 0, ca], g);
+      shell.push(add(linerGeo, "trim", null, [wx, cy, side * (track - 0.075)]));
+    });
+  });
+
+  /* suspension and steering */
+  var sy = (cy - 0.32) + L * 0.6;
+  WHEELS.forEach(function(wx){
+    [1, -1].forEach(function(side){
+      var z = side * (track - 0.215);
+      add(cyl(0.024, 0.024, 0.42), "chrome", "suspension", [wx, 0.58 + sy, z]);
+      add(cyl(0.042, 0.042, 0.17), "dark", "suspension", [wx, 0.43 + sy, z]);
+      var coil = [];
+      for(var i = 0; i <= 64; i++){ var t = i / 64, an = t * Math.PI * 2 * 5.5; coil.push([wx + Math.cos(an) * 0.062, 0.55 + sy + t * 0.25, z + Math.sin(an) * 0.062]); }
+      tube(coil, 0.0105, "steel", "suspension");
+      add(cyl(0.078, 0.078, 0.025), "dark", "suspension", [wx, 0.815 + sy, z]);
+      add(box(0.07, 0.03, track - 0.45), "steel", "suspension", [wx, cy - 0.05, side * (track / 2 + 0.05)]);
+      add(box(0.06, 0.16, 0.05), "dark", "suspension", [wx, cy + 0.01, side * (track - 0.14)]);
+    });
+  });
+  add(cyl(0.024, 0.024, track * 1.26, "z"), "steel", "suspension", [S.fa - 0.16, cy + 0.03, 0]);
+  tube([[1.2, 0.38, 0.3], [0.95, 0.6, 0.36], [0.62, 0.86, 0.38]], 0.017, "dark", "suspension", false, cabin);
+  var wheel = new T.Group(); wheel.position.set(0.5, 0.95, 0.38); wheel.rotation.z = S.lift > 0.1 ? 0.6 : 0.42; cabin.add(wheel);
+  add(new T.TorusGeometry(0.17, 0.018, 10, 40), "dark", "suspension", null, [0, Math.PI / 2, 0], wheel);
+  add(box(0.02, 0.03, 0.3), "dark", "suspension", null, null, wheel);
+
+  /* engine, with the timing belt on its end */
+  add(box(0.44, 0.34, 0.64), "steel", "engine", [1.52, 0.47, -0.02], null, front);
+  add(box(0.38, 0.09, 0.6), "alu", "engine", [1.52, 0.685, -0.02], null, front);
+  add(box(0.32, 0.055, 0.54), "dark", "engine", [1.52, 0.755, -0.02], null, front);
+  [-0.21, -0.07, 0.07, 0.21].forEach(function(z){ add(cyl(0.021, 0.021, 0.07), "dark", "engine", [1.52, 0.8, z - 0.02], null, front); });
+  add(cyl(0.03, 0.03, 0.024), "dark", "engine", [1.59, 0.79, 0.16], null, front);
+  add(box(0.12, 0.12, 0.5), "plastic", "engine", [1.25, 0.6, -0.02], null, front);
+  add(box(0.36, 0.07, 0.54), "dark", "engine", [1.52, 0.27, -0.02], null, front);
+  add(cyl(0.046, 0.046, 0.1, "x"), "blue", "engine", [1.79, 0.38, 0.18], null, front);
+  add(box(0.24, 0.13, 0.22), "plastic", "engine", [1.26, 0.74, -0.48], null, front);
+  add(cyl(0.07, 0.07, 0.04, "z"), "alu", "engine", [1.52, 0.4, -0.36], null, front);
+  add(cyl(0.055, 0.055, 0.04, "z"), "alu", "engine", [1.52, 0.68, -0.36], null, front);
+  var belt = [];
+  for(var b = 0; b < 40; b++){
+    var bt = b / 40 * Math.PI * 2, up = Math.sin(bt) > 0;
+    belt.push([1.52 + Math.cos(bt) * (up ? 0.064 : 0.079), up ? 0.68 + Math.sin(bt) * 0.064 : 0.4 + Math.sin(bt) * 0.079, -0.385]);
+  }
+  tube(belt, 0.009, "rubber", "engine", true, front);
+
+  /* battery and charging */
+  add(box(0.25, 0.17, 0.18), "dark", "battery", [1.8, 0.6, 0.52], null, front);
+  add(box(0.25, 0.02, 0.18), "plastic", "battery", [1.8, 0.695, 0.52], null, front);
+  add(cyl(0.016, 0.016, 0.03), "red", "battery", [1.88, 0.715, 0.46], null, front);
+  add(cyl(0.016, 0.016, 0.03), "dark", "battery", [1.72, 0.715, 0.46], null, front);
+  add(cyl(0.06, 0.06, 0.09, "z"), "steel", "battery", [1.8, 0.6, -0.22], null, front);
+  tube([[1.88, 0.73, 0.46], [1.93, 0.7, 0.2], [1.86, 0.62, -0.16]], 0.011, "red", "battery", false, front);
+
+  /* cooling: radiator and fans behind the nose, hoses to the engine */
+  add(box(0.05, 0.34, 1.18), "alu", "cooling", [2.04, 0.5, 0], null, nose);
+  [1, -1].forEach(function(side){ add(box(0.07, 0.36, 0.06), "dark", "cooling", [2.04, 0.5, side * 0.62], null, nose); });
+  [0.26, -0.26].forEach(function(z){ add(cyl(0.155, 0.155, 0.02, "x"), "dark", "cooling", [1.98, 0.5, z], null, nose); });
+  tube([[2.02, 0.64, -0.3], [1.92, 0.7, -0.28], [1.76, 0.69, -0.2]], 0.018, "rubber", "cooling", false, front);
+  tube([[2.02, 0.36, 0.35], [1.9, 0.33, 0.33], [1.76, 0.36, 0.26]], 0.018, "rubber", "cooling", false, front);
+  add(cyl(0.058, 0.058, 0.13), "fluid", "cooling", [1.9, 0.66, -0.58], null, front);
+  add(cyl(0.03, 0.03, 0.02), "dark", "cooling", [1.9, 0.735, -0.58], null, front);
+
+  /* brake hydraulics, on the bulkhead */
+  add(cyl(0.12, 0.12, 0.08, "x"), "dark", "brakes", [1.04, 0.72, 0.5], null, front);
+  add(cyl(0.028, 0.028, 0.16, "x"), "steel", "brakes", [1.15, 0.72, 0.5], null, front);
+  add(cyl(0.042, 0.042, 0.08), "fluid", "brakes", [1.16, 0.78, 0.5], null, front);
+
+  /* lights */
+  var tailH = S.tail - B.tail;
+  [1, -1].forEach(function(side){
+    add(box(0.12, 0.07, 0.36), "head", "lights", [skin(1, S.head, side * (S.w - 0.35)) - 0.035, S.head, side * (S.w - 0.35)], [0, side * -0.38, -0.55]);
+    add(box(0.07, 0.085 + Math.max(0, tailH) * 0.6, 0.42), "tail", "lights", [skin(-1, S.tail, side * (S.w - 0.35)) + 0.025, S.tail, side * (S.w - 0.35)], [0, side * 0.32, S.lift > 0.1 ? 0.08 : 0.25]);
+    add(cyl(0.032, 0.032, 0.03, "x"), "head", "lights", [skin(1, S.sill + 0.115, side * (S.w - 0.28)) - 0.004, S.sill + 0.115, side * (S.w - 0.28)]);
+  });
+
+  /* wipers, and the mirror glass */
+  var cowl = top(g1 - 0.04);
+  [0.27, -0.18].forEach(function(z){ add(box(0.016, 0.014, 0.52), "trim", "glass", [g1 - 0.04, cowl + 0.01, z], [0, 0.14, 0.5]); });
+  var mx = g1 - 0.18, my = top(mx) + 0.09;
+  [1, -1].forEach(function(side){
+    shell.push(add(box(0.13, 0.085, 0.16), "paint", null, [mx, my, side * S.w]));
+    add(box(0.005, 0.07, 0.13), "chrome", "glass", [mx - 0.07, my, side * S.w]);
+  });
+
+  /* cabin and air-con: the dashboard and the HVAC box behind it, the cabin
+     filter, and the compressor and condenser out front */
+  add(box(0.36, 0.2, 1.42), "plastic", "cabin", [0.72, 0.82, 0], null, cabin);
+  add(box(0.3, 0.22, 0.52), "dark", "cabin", [0.74, 0.6, -0.12], null, cabin);
+  add(box(0.03, 0.17, 0.24), "fluid", "cabin", [0.6, 0.62, -0.42], null, cabin);
+  add(cyl(0.06, 0.06, 0.12, "z"), "alu", "cabin", [1.83, 0.4, -0.05], null, front);
+  add(box(0.025, 0.3, 1.08), "steel", "cabin", [2.11, 0.5, 0], null, nose);
+  var fs = S.seats[0], rs = S.seats[1];
+  [0.36, -0.38].forEach(function(z){
+    add(box(0.46, 0.11, 0.48), "fabric", null, [fs, 0.42 + L, z]);
+    add(box(0.11, 0.6, 0.46), "fabric", null, [fs - 0.26, 0.74 + L, z], [0, 0, 0.16]);
+    add(box(0.08, 0.13, 0.24), "fabric", null, [fs - 0.33, 1.1 + L, z], [0, 0, 0.16]);
+  });
+  add(box(0.48, 0.11, 1.3), "fabric", null, [rs, 0.42 + L, 0]);
+  add(box(0.11, 0.52, 1.3), "fabric", null, [rs - 0.28, 0.72 + L, 0], [0, 0, 0.2]);
+
+  /* underbody: exhaust, catalytic converter, silencer and the fuel tank */
+  var u = S.sill - B.sill;
+  tube([[S.fa + 0.39, 0.42 + L, -0.1], [S.fa + 0.54, 0.3 + L, -0.1], [S.fa + 0.36, 0.16 + u, -0.08], [S.fa - 0.16, 0.15 + u, -0.06], [S.fa - 0.46, 0.15 + u, -0.06]], 0.028, "steel", "underbody");
+  add(new T.CapsuleGeometry(0.075, 0.3, 6, 16).rotateZ(Math.PI / 2), "steel", "underbody", [S.fa - 0.7, 0.15 + u, -0.06]);
+  tube([[S.fa - 0.96, 0.15 + u, -0.06], [(S.fa + S.ra) / 2 - 0.6, 0.15 + u, -0.06], [S.ra - 0.04, 0.2 + u, -0.12], [S.x0 + 0.48, 0.23 + u, -0.2]], 0.026, "steel", "underbody");
+  add(new T.CapsuleGeometry(0.1, 0.42, 6, 18).rotateX(Math.PI / 2), "steel", "underbody", [S.x0 + 0.33, 0.25 + u, -0.18]);
+  tube([[S.x0 + 0.33, 0.24 + u, -0.45], [S.x0 + 0.16, 0.22 + u, -0.52], [S.x0 - 0.02, 0.22 + u, -0.55]], 0.026, "steel", "underbody");
+  add(cyl(0.035, 0.035, 0.08, "x"), "chrome", "underbody", [S.x0 - 0.02, 0.22 + u, -0.55]);
+  add(box(0.5, 0.15, 0.9), "dark", "underbody", [(S.fa + S.ra) / 2 - 0.55, 0.2 + u, 0.05]);
+
+  /* bits of the shell that go when the body turns to x-ray */
+  var plates = [];
+  [[skin(1, S.plate[0], 0) + 0.006, S.plate[0], Math.PI / 2], [skin(-1, S.plate[1], 0) - 0.006, S.plate[1], -Math.PI / 2]].forEach(function(p){
+    var m = new T.Mesh(new T.PlaneGeometry(0.5, 0.125), new T.MeshStandardMaterial({roughness:0.4}));
+    m.position.set(p[0], p[1], 0); m.rotation.y = p[2];
+    root.add(m); shell.push(m); plates.push(m);
+  });
+  shell.push(add(box(0.04, 0.13 + (S.head - B.head) * 0.5, 0.78), "trim", null, [skin(1, S.head - 0.145, 0) - 0.006, S.head - 0.145, 0], [0, 0, -0.25]));
+
+  var xray = new T.ShaderMaterial({
+    uniforms:{uColor:{value:new T.Color(0x5f665b)}},
+    vertexShader:"varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
+    fragmentShader:"uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(uColor, 0.035 + f * 0.82);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}",
+    transparent:true, depthWrite:false
+  });
+  return {root:root, mats:mats, pick:pick, shell:shell, body:body, house:house, hide:hide, base:base, wind:wind, xray:xray, plates:plates, S:S};
+}
+function car3Dispose(car){
+  car.root.traverse(function(o){ if(o.geometry) o.geometry.dispose(); });
+  Object.keys(car.base).forEach(function(k){ car.base[k].dispose(); });
+  Object.keys(car.mats).forEach(function(z){ car.mats[z].forEach(function(m){ m.dispose(); }); });
+  car.xray.dispose(); car.hide.dispose();
+  car.plates.forEach(function(m){ if(m.material.map) m.material.map.dispose(); m.material.dispose(); });
+}
+
+function car3Sync(rd){
+  car3.rd = rd;
+  var k = car3;
+  if(k.phase !== "ready") return;
+  // The car on the stage is this customer's: rebuilt when the body or the paint changes.
+  var v = rd.ctx && rd.mode !== "parts" ? rd.ctx.v : null, bodyKey = (v ? bodyOf(v) : "sedan"), paint = v && v.color ? v.color : "";
+  if(!k.car || k.bodyKey !== bodyKey || k.paint !== paint){
+    if(k.car){ k.scene.remove(k.car.root); car3Dispose(k.car); }
+    k.car = car3Build(k.T, CAR_BODIES[bodyKey], paint);
+    k.scene.add(k.car.root);
+    k.mats = k.car.mats; k.pick = k.car.pick;
+    var len = (k.car.S.x1 - k.car.S.x0) / 4.59;
+    k.blob.scale.set(len, 1, 1); k.blob.position.x = (k.car.S.x0 + k.car.S.x1) / 2;
+    if(k.bodyKey !== bodyKey) k.lastSel = undefined;
+    k.bodyKey = bodyKey; k.paint = paint; k.plateText = null;
+  }
+  var css = getComputedStyle(document.documentElement), car = k.car;
+  function tok(n, d){ return (css.getPropertyValue(n) || "").trim() || d; }
+  var red = tok("--red", "#A8321F"), amber = tok("--amber", "#9A5F10"), green = tok("--green", "#0E7C3A");
+  var col = {problem:red, attention:amber, good:green, low:red, overdue:red, soon:amber, ok:green};
+  // Only what needs acting on glows. Tinting every good part green turned the
+  // whole car into noise and hid the one red brake among it.
+  var glow = {problem:0.42, attention:0.28, low:0.42, overdue:0.42, soon:0.28};
+  var sel = state.carZone && k.mats[state.carZone] ? state.carZone : null, x = state.carXray;
+  Object.keys(k.mats).forEach(function(z){
+    var st = rd.status[z], c = col[st], gi = glow[st] || 0;
+    if(!gi) c = null;
+    if(z === sel && !c){ c = green; gi = 0.35; }
+    k.mats[z].forEach(function(m){
+      if(c){ m.emissive.set(c); m.emissiveIntensity = gi; } else { m.emissive.copy(m.userData.em); m.emissiveIntensity = m.userData.ei; }
+      m.userData.glow = m.emissiveIntensity;
+      // In x-ray the picked area stays solid and the rest steps back.
+      var dim = x && sel && z !== sel, op = m === car.wind && x ? 0.28 : m.userData.op;
+      var see = dim || m.userData.tr || op < 1;
+      if(see !== m.transparent){ m.transparent = see; m.needsUpdate = true; }
+      m.opacity = dim ? Math.min(op, 0.16) : op; m.depthWrite = !dim;
+    });
+  });
+  k.sel = sel;
+  // Flagged areas pulse for a few seconds after anything changes, then hold a
+  // soft glow, so the car draws the eye without redrawing forever on a phone.
+  k.flagged = Object.keys(k.mats).filter(function(z){ return glow[rd.status[z]]; });
+  k.pulseUntil = performance.now() + 4000;
+  car.xray.uniforms.uColor.value.set(tok("--text-secondary", "#5F665B"));
+  car.body.material = x ? [car.xray, car.hide] : [car.base.paint, car.hide];
+  car.house.material = x ? [car.xray, car.xray, car.wind, car.hide] : [car.base.paint, car.base.glass, car.wind, car.hide];
+  car.body.castShadow = car.house.castShadow = !x;
+  car.shell.forEach(function(m){ m.visible = !x; });
+  var plate = v ? v.plate : appName();
+  if(plate !== k.plateText){
+    k.plateText = plate;
+    car.plates.forEach(function(m){ if(m.material.map) m.material.map.dispose(); m.material.map = car3Plate(k.T, plate); m.material.needsUpdate = true; });
+  }
+  if(sel !== k.lastSel){ k.lastSel = sel; car3Fly(sel); }
+  k.dirty = true;
+}
+
+function car3Fly(zid){
+  var k = car3, S = k.car.S, s = zid && carSpot(S, zid), aspect = (k.w && k.h) ? k.w / k.h : 1.6;
+  var look = s ? s.look : [(S.x0 + S.x1) / 2, (carCurve(S.roof)((S.gh[0] + S.gh[1]) / 2)) * 0.45, 0], dir = s ? s.dir : [1, 0.5, 1.08];
+  var len = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+  var half = k.camera.fov * Math.PI / 360, hHalf = Math.atan(Math.tan(half) * aspect);
+  var tall = Math.max.apply(null, S.roof.map(function(p){ return p[1]; }));
+  var r = s ? s.r * Math.max(1, 1.35 / aspect) : Math.max(tall * 0.9 / Math.tan(half), (S.x1 - S.x0) * 0.5 / Math.tan(hHalf));
+  var goal = {tx:look[0], ty:look[1], tz:look[2], th:Math.atan2(dir[2], dir[0]), ph:Math.acos(dir[1] / len), r:r};
+  if(k.reduce || !k.started){ k.view = goal; k.tween = null; }
+  else k.tween = {from:{tx:k.view.tx, ty:k.view.ty, tz:k.view.tz, th:k.view.th, ph:k.view.ph, r:k.view.r}, to:goal, at:performance.now(), ms:800};
+  k.dirty = true;
+}
+function car3Zoom(d, amount){
+  var k = car3; if(k.phase !== "ready") return;
+  k.tween = null; k.view.r = clamp(k.view.r * Math.pow(1.2, d * (amount || 1)), 1.4, 18); k.dirty = true;
+  carTouched();
+}
+function carTouched(){ var t = $("#carTip"); if(t) t.classList.add("gone"); }
+function car3Size(){
+  var k = car3, r = k.host.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+  if(w === k.w && h === k.h) return;
+  k.w = w; k.h = h;
+  k.renderer.setSize(w, h, false);
+  k.camera.aspect = w / h; k.camera.updateProjectionMatrix();
+  k.dirty = true;
+}
+function car3Frame(now){
+  var k = car3;
+  k.raf = 0;
+  if(state.view !== "car" || document.documentElement.dataset.authed !== "1") return;
+  car3Size();
+  var v = k.view, moved = k.dirty;
+  if(k.tween){
+    var tw = k.tween, t = Math.min(1, (now - tw.at) / tw.ms), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, f = tw.from, g = tw.to;
+    var dth = ((g.th - f.th + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    v.tx = f.tx + (g.tx - f.tx) * e; v.ty = f.ty + (g.ty - f.ty) * e; v.tz = f.tz + (g.tz - f.tz) * e;
+    v.th = f.th + dth * e; v.ph = f.ph + (g.ph - f.ph) * e; v.r = f.r + (g.r - f.r) * e;
+    if(t >= 1) k.tween = null;
+    moved = true;
+  }
+  if(moved){
+    var sp = Math.sin(v.ph);
+    k.camera.position.set(v.tx + v.r * sp * Math.cos(v.th), v.ty + v.r * Math.cos(v.ph), v.tz + v.r * sp * Math.sin(v.th));
+    k.camera.lookAt(v.tx, v.ty, v.tz);
+    k.camera.updateMatrixWorld();
+    car3Pins();
+  }
+  var pulse = !k.reduce && now < k.pulseUntil && (k.sel || k.flagged.length);
+  if(pulse || k.pulsed){
+    var w = pulse ? 1 + 0.9 * Math.sin(now / 240) : 1;
+    k.flagged.concat(k.sel ? [k.sel] : []).forEach(function(z){ k.mats[z].forEach(function(m){ m.emissiveIntensity = m.userData.glow * Math.max(0.25, w); }); });
+    k.pulsed = pulse;
+  }
+  if(moved || pulse || k.pulsed === false){ k.renderer.render(k.scene, k.camera); if(!pulse) k.pulsed = null; }
+  k.dirty = false; k.started = true;
+  k.raf = requestAnimationFrame(car3Frame);
+}
+// Pins follow their spot on the screen. In solid view a pin on the far side
+// of the body fades back, so the side facing you reads first.
+function car3Pins(){
+  var k = car3, v = k.v3, cam = k.camera.position;
+  $$("#carPins .car-pin").forEach(function(el){
+    var p = carSpot(k.car.S, el.dataset.zone).pin;
+    v.set(p[0], p[1], p[2]);
+    var dist = v.distanceTo(cam);
+    v.project(k.camera);
+    if(v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05){ el.style.visibility = "hidden"; return; }
+    el.style.visibility = "";
+    el.style.transform = "translate(" + ((v.x + 1) / 2 * k.w).toFixed(1) + "px," + ((1 - v.y) / 2 * k.h).toFixed(1) + "px)";
+    var behind = false;
+    if(!state.carXray){
+      k.dir.set(p[0], p[1], p[2]).sub(cam).normalize();
+      k.ray.set(cam, k.dir);
+      var hit = k.ray.intersectObject(k.car.body, false)[0];
+      behind = !!hit && hit.distance < dist - 0.08;
+    }
+    el.classList.toggle("behind", behind);
+  });
+}
+function car3Pick(cx, cy){
+  var k = car3, r = k.canvas.getBoundingClientRect();
+  k.v2.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1);
+  k.ray.setFromCamera(k.v2, k.camera);
+  var hits = k.ray.intersectObjects(k.pick, false);
+  for(var i = 0; i < hits.length; i++){
+    var o = hits[i].object, z = o.userData.zoneByMat ? o.userData.zoneByMat[hits[i].face.materialIndex] : o.userData.zone;
+    if(z) return z;
+  }
+  return null;
+}
+function car3Events(){
+  var k = car3, c = k.canvas, stage = $("#carStage");
+  function pinchGap(){ var ids = Object.keys(k.ptrs), a = k.ptrs[ids[0]], b = k.ptrs[ids[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
+  c.addEventListener("pointerdown", function(e){
+    k.ptrs[e.pointerId] = {x:e.clientX, y:e.clientY};
+    if(Object.keys(k.ptrs).length === 1) k.moved = 0; else k.gap = pinchGap();
+    try { c.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  c.addEventListener("pointermove", function(e){
+    var p = k.ptrs[e.pointerId];
+    if(!p){ if(e.pointerType === "mouse") car3Hover(e); return; }
+    var dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if(Object.keys(k.ptrs).length > 1){
+      var gap = pinchGap();
+      if(k.gap) k.view.r = clamp(k.view.r * k.gap / Math.max(gap, 1), 1.4, 18);
+      k.gap = gap; k.moved += 10;
+    } else {
+      k.view.th += dx * 0.0085;
+      k.view.ph = clamp(k.view.ph - dy * 0.0085, 0.15, 1.64);
+      k.moved += Math.abs(dx) + Math.abs(dy);
+    }
+    if(k.moved > 4){ k.tween = null; k.dirty = true; carTouched(); }
+  });
+  function lift(e){
+    var p = k.ptrs[e.pointerId];
+    delete k.ptrs[e.pointerId];
+    if(e.type === "pointerup" && p && k.moved < 5 && !Object.keys(k.ptrs).length){
+      var z = car3Pick(e.clientX, e.clientY);
+      state.carZone = z && z !== state.carZone ? z : null;
+      renderCar();
+    }
+    if(Object.keys(k.ptrs).length < 2) k.gap = 0;
+  }
+  c.addEventListener("pointerup", lift);
+  c.addEventListener("pointercancel", lift);
+  c.addEventListener("pointerleave", function(e){ if(e.pointerType === "mouse" && car3.hover){ car3.hover = null; if(car3.rd) carPinsHTML(car3.rd); } });
+  c.addEventListener("wheel", function(e){ e.preventDefault(); car3Zoom(e.deltaY > 0 ? 1 : -1, Math.min(Math.abs(e.deltaY), 100) / 100); }, {passive:false});
+  stage.addEventListener("keydown", function(e){
+    if(e.target !== stage) return;
+    var v = k.view, used = true;
+    if(e.key === "ArrowLeft") v.th -= 0.14;
+    else if(e.key === "ArrowRight") v.th += 0.14;
+    else if(e.key === "ArrowUp") v.ph = clamp(v.ph - 0.1, 0.15, 1.64);
+    else if(e.key === "ArrowDown") v.ph = clamp(v.ph + 0.1, 0.15, 1.64);
+    else if(e.key === "+" || e.key === "=") car3Zoom(-1);
+    else if(e.key === "-") car3Zoom(1);
+    else used = false;
+    if(used){ e.preventDefault(); k.tween = null; k.dirty = true; carTouched(); }
+  });
+}
+function car3Hover(e){
+  var k = car3;
+  if(k.hoverQ) return;
+  k.hoverQ = true;
+  requestAnimationFrame(function(){
+    k.hoverQ = false;
+    var z = car3Pick(e.clientX, e.clientY);
+    k.canvas.style.cursor = z ? "pointer" : "grab";
+    if(z !== k.hover){ k.hover = z; if(k.rd) carPinsHTML(k.rd); }
+  });
+}
+
 /* ================= settings ================= */
 function rolesCardHTML(){
   var P = perms();
@@ -2502,7 +4013,7 @@ function renderSettings(){
   html += tab === "general" ? general
     : tab === "users" ? users
     : tab === "roles" ? (can("staff") ? rolesCardHTML() : settingsLocked("an owner", "What each role is allowed to do is set for the whole workshop."))
-    : tab === "lists" ? (can("config") ? serviceCardHTML() + LIST_DEFS.map(listCardHTML).join("") : settingsLocked("an owner or manager", "The shop's lists are set for the whole workshop."))
+    : tab === "lists" ? (can("config") ? serviceCardHTML() + scheduleCardHTML() + LIST_DEFS.map(listCardHTML).join("") : settingsLocked("an owner or manager", "The shop's lists are set for the whole workshop."))
     : (can("config") ? timingCardsHTML("config") : settingsLocked("an owner or manager", "Follow-up, warning and stock timings are set for the whole workshop."));
   $("#v-settings").innerHTML = html;
 }
@@ -2535,6 +4046,49 @@ function serviceCardHTML(){
     '<button class="btn primary sm" data-action="service-add">' + icon("plus") + 'Add service</button></span></div>' +
     '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">The work your shop sells, and what it charges. Picked from a list when adding labour to a quote, so the same job costs the same whoever writes it up. A technician picking one adds it at your price without ever seeing the price.</p>' +
     (rows || '<div class="empty">No services yet. Add one, or staff will have to type and price every line by hand.</div>') + '</div>';
+}
+/* The service schedule. An item linked to no part and no service can never be
+   done by a job, so it would only ever read "No record" — the card flags it. */
+function scheduleCardHTML(){
+  var rows = schedule().map(function(it){
+    var links = (it.parts || []).length + (it.services || []).length, z = carZone(it.zone);
+    return '<div class="line"><div class="l"><span>' + esc(it.name) + '</span><small>' + esc(z ? z.label : "") + ' \u00b7 ' + esc(intervalText(it)) + '</small></div>' +
+      '<div class="r">' + (links ? '<span class="badge b-neutral">' + links + ' link' + (links === 1 ? '' : 's') + '</span>' : '<span class="badge b-amber" title="No part or service counts as doing it">Not linked</span>') +
+      '<button class="btn sm" data-action="sched-edit" data-id="' + it.id + '">Edit</button>' +
+      '<button class="icon-btn" data-action="sched-remove" data-id="' + it.id + '" aria-label="Remove">' + icon("trash") + '</button></div></div>';
+  }).join("");
+  return '<div class="card" data-config><div class="section-head"><h2>Service schedule</h2>' +
+    '<span style="display:flex;gap:8px"><button class="btn sm" data-action="sched-reset">Restore default</button>' +
+    '<button class="btn primary sm" data-action="sched-add">' + icon("plus") + 'Add item</button></span></div>' +
+    '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">How often each wear part is due \u2014 by distance, by time, or whichever comes first. The car view\'s Service life measures every car against this. A job counts as doing an item when its work is done and it has one of the parts or services linked here.</p>' +
+    (rows || '<div class="empty">Nothing on the schedule, so Service life has nothing to measure.</div>') + '</div>';
+}
+function setSchedule(list){ DB.settings.schedule = list; save(); renderSettings(); }
+function modalScheduleItem(it){
+  var cur = it || {name:"", zone:"engine", km:0, months:0, parts:[], services:[]};
+  var tick = function(name, val, label, on){ return '<label class="check"><input type="checkbox" name="' + name + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + esc(label) + '</label>'; };
+  var body = field("Item", '<input type="text" name="name" required value="' + esc(cur.name) + '" placeholder="Spark plugs">') +
+    field("Area of the car", '<select name="zone">' + CAR_ZONES.map(function(z){ return opt(z.id, z.label, z.id === cur.zone); }).join("") + '</select>') +
+    '<div class="field-row">' + field("Every (km)", '<input type="number" name="km" min="0" step="1" value="' + (cur.km || "") + '" placeholder="40000">') +
+      field("Or every (months)", '<input type="number" name="months" min="0" step="1" value="' + (cur.months || "") + '" placeholder="24">') + '</div>' +
+    '<p class="img-note" style="margin:-4px 0 12px">Leave one blank to go by the other alone.</p>' +
+    '<div class="field"><label>Counts as done when a job has</label><div class="sched-links">' +
+      '<span class="h">Parts</span>' + DB.inventory.map(function(p){ return tick("part", p.sku, p.name, (cur.parts || []).indexOf(p.sku) > -1); }).join("") +
+      '<span class="h">Services</span>' + services().map(function(sv){ return tick("svc", sv.id, sv.name, (cur.services || []).indexOf(sv.id) > -1); }).join("") +
+    '</div></div>';
+  openModal(it ? "Edit schedule item" : "Add to the schedule", body, it ? "Save" : "Add item", function(fd){
+    var name = String(fd.get("name") || "").trim(), km = Number(fd.get("km") || 0), months = Number(fd.get("months") || 0);
+    if(!name) return "Give the item a name.";
+    if(schedule().some(function(x){ return x.id !== (it && it.id) && x.name.trim().toLowerCase() === name.toLowerCase(); })) return "That is already on the schedule.";
+    if(isNaN(km) || km < 0 || isNaN(months) || months < 0) return "Enter whole numbers, or leave a box blank.";
+    if(!km && !months) return "Give a distance, a time, or both.";
+    // A service since removed from the price list stays linked, so past jobs that used it still count.
+    var known = services().map(function(sv){ return sv.id; });
+    var next = {id:it ? it.id : uid("sc"), name:name, zone:fd.get("zone"), km:Math.round(km), months:Math.round(months),
+      parts:fd.getAll("part"), services:fd.getAll("svc").concat((cur.services || []).filter(function(id){ return known.indexOf(id) < 0; }))};
+    setSchedule(it ? schedule().map(function(x){ return x.id === it.id ? next : x; }) : schedule().concat([next]));
+    toast(it ? "Schedule updated" : name + " added to the schedule");
+  });
 }
 function setServices(list){ DB.settings.services = list; save(); renderSettings(); }
 function serviceDupe(name, exceptId){
@@ -2670,7 +4224,10 @@ var TIMING_GROUPS = [
    note:"Applies the next time someone signs in. These are browser-side only until there is a backend — see docs/SECURITY.md.",
    fields:[["sessionHours","Hours before a session expires","hour"],
            ["maxAttempts","Failed attempts before lockout","attempt"],
-           ["lockSeconds","Seconds an account stays locked","second"]]}
+           ["lockSeconds","Seconds an account stays locked","second"]]},
+  {title:"Service life", perm:"config",
+   note:"When a part on the car view turns amber, as the share of its interval used. It turns red at 100%.",
+   fields:[["serviceSoon","Warn when this much is used","%",99]]}
 ];
 function timingCardsHTML(perm){
   return TIMING_GROUPS.map(function(g, gi){
@@ -2680,20 +4237,21 @@ function timingCardsHTML(perm){
       '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">' + esc(g.note) + '</p>' +
       g.fields.map(function(f){
         var v = timing(f[0]);
-        return '<div class="line"><div class="l">' + esc(f[1]) + '</div><div class="r"><b>' + v + '</b> ' + esc(f[2]) + (v === 1 ? '' : 's') + '</div></div>';
+        return '<div class="line"><div class="l">' + esc(f[1]) + '</div><div class="r">' + (f[2] === "%" ? '<b>' + v + '%</b>' : '<b>' + v + '</b> ' + esc(f[2]) + (v === 1 ? '' : 's')) + '</div></div>';
       }).join("") + '</div>';
   }).join("");
 }
 function modalTimings(gi){
   var g = TIMING_GROUPS[gi];
   var body = g.fields.map(function(f){
-    return field(f[1], '<input type="number" name="' + f[0] + '" min="1" step="1" required value="' + timing(f[0]) + '">');
+    return field(f[1], '<input type="number" name="' + f[0] + '" min="1"' + (f[3] ? ' max="' + f[3] + '"' : '') + ' step="1" required value="' + timing(f[0]) + '">');
   }).join("") + '<p class="img-note">' + esc(g.note) + '</p>';
   openModal(g.title, body, "Save", function(fd){
     var next = {};
     for(var i = 0; i < g.fields.length; i++){
       var k = g.fields[i][0], n = Number(fd.get(k));
       if(isNaN(n) || n < 1) return "Every value must be a whole number of at least 1.";
+      if(g.fields[i][3] && n > g.fields[i][3]) return g.fields[i][1] + " can be at most " + g.fields[i][3] + ".";
       next[k] = Math.round(n);
     }
     DB.settings.timings = DB.settings.timings || {};
@@ -2900,14 +4458,15 @@ function modalPayment(o){
 /* --- inventory --- */
 /* Photos live in localStorage with everything else, so they are shrunk hard
    before saving: 200px, JPEG, which lands around 8-12KB each. */
-function shrinkImage(file, cb){
+function shrinkImage(file, cb, max){
   var fr = new FileReader();
   fr.onerror = function(){ cb(null, true); };
   fr.onload = function(){
     var img = new Image();
     img.onerror = function(){ cb(null, true); };
     img.onload = function(){
-      var max = 200, sc = Math.min(1, max / Math.max(img.width, img.height));
+      max = max || 200;
+      var sc = Math.min(1, max / Math.max(img.width, img.height));
       var cv = document.createElement("canvas");
       cv.width = Math.max(1, Math.round(img.width * sc));
       cv.height = Math.max(1, Math.round(img.height * sc));
@@ -2921,13 +4480,13 @@ function shrinkImage(file, cb){
 function partThumb(p){
   return p.image ? '<img class="part-thumb" src="' + esc(p.image) + '" alt="">' : '<span class="part-thumb ph">' + icon("camera") + '</span>';
 }
-function imageField(current){
+function imageField(current, note, camera){
   return '<div class="field"><label>Photo</label><div class="img-picker">' +
     (current ? '<img class="img-preview" id="imgPreview" src="' + esc(current) + '" alt="">' : '<span class="img-preview ph" id="imgPreview">' + icon("camera") + '</span>') +
-    '<div class="acts"><input type="file" id="imgFile" accept="image/*" class="sr-only">' +
-    '<button type="button" class="btn sm" data-action="pick-image">Choose photo</button>' +
+    '<div class="acts"><input type="file" id="imgFile" accept="image/*"' + (camera ? ' capture="environment"' : '') + ' class="sr-only">' +
+    '<button type="button" class="btn sm" data-action="pick-image">' + (camera ? 'Take photo' : 'Choose photo') + '</button>' +
     '<button type="button" class="btn sm danger" data-action="clear-image">Remove</button></div></div>' +
-    '<p class="img-note">Shown beside the part so it is easy to grab the right one off the shelf.</p>' +
+    '<p class="img-note">' + esc(note || "Shown beside the part so it is easy to grab the right one off the shelf.") + '</p>' +
     '<input type="hidden" name="image" id="imgData" value="' + esc(current || "") + '"></div>';
 }
 function setImagePreview(url){
@@ -2938,7 +4497,8 @@ function setImagePreview(url){
   node.id = "imgPreview";
   prev.parentNode.replaceChild(node, prev);
 }
-function wireImagePicker(form){
+function wireImagePicker(form, opts){
+  opts = opts || {};
   var file = form.querySelector("#imgFile");
   if(!file) return;
   file.addEventListener("change", function(){
@@ -2949,7 +4509,8 @@ function wireImagePicker(form){
       if(err || !url){ toast("Could not read that image", true); return; }
       form.querySelector("#imgData").value = url;
       setImagePreview(url);
-    });
+      if(opts.onImage) opts.onImage(url);
+    }, opts.max);
   });
 }
 function modalEditOrder(o){
@@ -2977,17 +4538,25 @@ function modalEditOrder(o){
     toast("Job details updated"); refresh();
   });
 }
+/* Left on "work it out", a part is filed by its name and category. Picking an
+   area pins it there, for the part whose name does not say where it goes. */
+function zoneField(cur){
+  return field("Where on the car", '<select name="zone">' + opt("", "Work it out from the name", !cur) +
+    CAR_ZONES.map(function(z){ return opt(z.id, z.label, cur === z.id); }).join("") + opt("none", "Not on the car", cur === "none") + '</select>');
+}
 function modalNewPart(){
   var body = field("Part name", '<input type="text" name="name" required placeholder="Spark plug, iridium">') +
     '<div class="field-row">' + field("SKU", '<input type="text" name="sku" required placeholder="SPK-IR01">') + field("Category", '<select name="category">' + listOf("categories").map(function(c){ return opt(c,c); }).join("") + '</select>') + '</div>' +
     '<div class="field-row">' + field("Opening stock", '<input type="number" name="stock" min="0" step="1" value="0" required>') + field("Reorder at", '<input type="number" name="reorder" min="0" step="1" value="5" required>') + '</div>' +
     '<div class="field-row"><div data-cost>' + field("Cost price", '<input type="number" name="cost" min="0" step="1" value="0">') + '</div>' + field("Selling price", '<input type="number" name="price" min="0" step="1" required placeholder="25">') + '</div>' +
     field("Supplier", '<select name="supplier">' + DB.suppliers.map(function(s){ return opt(s.id, s.name); }).join("") + '</select>') +
-    imageField("");
+    zoneField("") + imageField("");
   openModal("Add part", body, "Add part", function(fd){
     var sku = fd.get("sku").trim().toUpperCase();
     if(part(sku)) return "That SKU already exists.";
-    DB.inventory.push({sku:sku, name:fd.get("name").trim(), category:fd.get("category"), stock:parseInt(fd.get("stock"),10)||0, reorder:parseInt(fd.get("reorder"),10)||0, cost:Number(fd.get("cost"))||0, price:Number(fd.get("price"))||0, supplier:fd.get("supplier"), image:fd.get("image") || ""});
+    var np = {sku:sku, name:fd.get("name").trim(), category:fd.get("category"), stock:parseInt(fd.get("stock"),10)||0, reorder:parseInt(fd.get("reorder"),10)||0, cost:Number(fd.get("cost"))||0, price:Number(fd.get("price"))||0, supplier:fd.get("supplier"), image:fd.get("image") || ""};
+    if(fd.get("zone")) np.zone = fd.get("zone");
+    DB.inventory.push(np);
     toast("Part added"); refresh();
   }, wireImagePicker);
 }
@@ -2996,7 +4565,7 @@ function modalAdjust(p){
     '<div class="field-row">' + field("New stock count", '<input type="number" name="stock" min="0" step="1" value="' + p.stock + '" required>') + field("Reorder at", '<input type="number" name="reorder" min="0" step="1" value="' + p.reorder + '" required>') + '</div>' +
     '<div class="field-row"><div data-cost>' + field("Cost price", '<input type="number" name="cost" min="0" step="1" value="' + p.cost + '">') + '</div>' + field("Selling price", '<input type="number" name="price" min="0" step="1" value="' + p.price + '"' + (can("cost") ? '' : ' disabled title="Only owners and managers can change prices"') + '>') + '</div>' +
     field("Reason", '<select name="reason">' + listOf("adjustReasons").map(function(r){ return opt(r,r); }).join("") + '</select>') +
-    imageField(p.image || "");
+    zoneField(p.zone || "") + imageField(p.image || "");
   openModal("Adjust stock", body, "Save changes", function(fd){
     var ns = parseInt(fd.get("stock"),10) || 0;
     if(ns < (p.reserved||0)) return "Stock can't go below the " + p.reserved + " reserved for open jobs.";
@@ -3004,6 +4573,7 @@ function modalAdjust(p){
     p.stock = ns; p.reorder = parseInt(fd.get("reorder"),10) || 0;
     if(can("cost")){ p.cost = Number(fd.get("cost")) || 0; p.price = Number(fd.get("price")) || 0; }
     p.image = fd.get("image") || "";
+    if(fd.get("zone")) p.zone = fd.get("zone"); else delete p.zone;
     toast("Stock updated"); refresh();
   }, wireImagePicker);
 }
@@ -3165,7 +4735,7 @@ document.addEventListener("click", function(e){
     case "add-vehicle": modalAddVehicle(cust(state.panel.id)); break;
     case "start-insp": doStartInsp(o); break;
     case "insp-set":
-      if(o && o.stage === "pre-inspection"){ o.inspection[+el.dataset.i].status = el.dataset.s; save(); renderPanel(); }
+      if(o && o.stage === "pre-inspection"){ o.inspection[+el.dataset.i].status = el.dataset.s; save(); renderPanel(); if(state.view === "car") renderCar(); }
       break;
     case "finish-insp": doFinishInsp(o); break;
     case "send-quote": doSendQuote(o); break;
@@ -3203,6 +4773,49 @@ document.addEventListener("click", function(e){
       if(op2){ op2.status = "done"; toast("Follow-up closed"); refresh(); }
       break;
     case "inv-tab": state.invTab = el.dataset.tab; renderInventory(); break;
+    case "car-mode": state.carMode = el.dataset.m; state.carZone = null; renderCar(); break;
+    case "car-zone": {
+      // a pin toggles; the list and the back link only ever choose
+      var cz = el.dataset.zone || null;
+      state.carZone = cz && cz === state.carZone && el.classList.contains("car-pin") ? null : cz;
+      renderCar(); break;
+    }
+    case "car-step": carStep(+el.dataset.d); break;
+    case "car-xray": state.carXray = !state.carXray; renderCar(); break;
+    case "car-reset": state.carZone = null; car3.lastSel = undefined; renderCar(); break;
+    case "car-zoom": car3Zoom(+el.dataset.d); break;
+    case "car-open-job": state.orderTab = el.dataset.tab || "inspection"; openPanel({type:"order", id:el.dataset.id, keepTab:true}); break;
+    case "car-view-job": closePanel(); state.carMode = "inspection"; state.carJob = el.dataset.id; state.carVeh = null; state.carZone = null; goto("car"); break;
+    case "car-view-veh": closePanel(); state.carMode = "life"; state.carVeh = el.dataset.id; state.carJob = null; state.carZone = null; goto("car"); break;
+    case "veh-edit": { var fv = vehicleById(el.dataset.id); if(fv) modalVehicle(fv.c, fv.v); break; }
+    case "veh-color": setVehColor(el.dataset.c, el.dataset.c ? "Shown on the 3D car." : ""); break;
+    case "life-record": {
+      var lv = vehicleById(el.dataset.veh), li = schedule().filter(function(x){ return x.id === el.dataset.item; })[0];
+      if(lv && li) modalLifeRecord(lv.v, li);
+      break;
+    }
+    case "life-na": {
+      if(!can("checkin")){ toast("Ask someone who checks cars in to change this", true); break; }
+      var nv = vehicleById(el.dataset.veh), ni = schedule().filter(function(x){ return x.id === el.dataset.item; })[0];
+      if(!nv || !ni) break;
+      nv.v.service = nv.v.service || {};
+      if(el.dataset.on === "1") nv.v.service[ni.id] = {na:true, saved:nowISO(), by:me().id}; else delete nv.v.service[ni.id];
+      toast(el.dataset.on === "1" ? ni.name + " left off for " + nv.v.plate : ni.name + " is back on the schedule"); refresh();
+      break;
+    }
+    case "sched-add": if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; } modalScheduleItem(); break;
+    case "sched-edit": if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; } modalScheduleItem(schedule().filter(function(x){ return x.id === el.dataset.id; })[0]); break;
+    case "sched-remove": {
+      if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; }
+      var gone2 = schedule().filter(function(x){ return x.id === el.dataset.id; })[0];
+      if(gone2 && confirm("Take " + gone2.name + " off the schedule?")){ setSchedule(schedule().filter(function(x){ return x !== gone2; })); toast(gone2.name + " removed"); }
+      break;
+    }
+    case "sched-reset":
+      if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; }
+      if(confirm("Put the service schedule back to the default?")){ setSchedule(copySchedule(true)); toast("Schedule restored"); }
+      break;
+    case "car-parts": closePanel(); state.carMode = "parts"; state.carZone = null; goto("car"); break;
     case "pick-image": { var fi = $("#imgFile"); if(fi) fi.click(); break; }
     case "clear-image": { var hid = $("#imgData"); if(hid) hid.value = ""; setImagePreview(""); break; }
     case "preview-quote": if(o) previewQuote(o); break;
@@ -3302,6 +4915,7 @@ document.addEventListener("click", function(e){
 document.addEventListener("change", function(e){
   var el = e.target, o = currentOrder();
   if(el.dataset.action === "perm-toggle"){ setPerm(el.dataset.role, el.dataset.k, el.checked); return; }
+  if(el.id === "carCar"){ state.carVeh = el.value; state.carJob = null; state.carZone = null; renderCar(); return; }
   if(el.id === "customColor"){ if(!can("config")) return; DB.settings.color = el.value; applyTheme(el.value); save(); renderSettings(); return; }
   if(!o) return;
   if(el.dataset.action === "insp-note"){ o.inspection[+el.dataset.i].note = el.value.trim(); save(); }
@@ -3318,7 +4932,7 @@ document.addEventListener("input", function(e){
   if(el.id === "custSearch"){ state.custQuery = el.value; pos = el.selectionStart; renderCustomers(); var k = $("#custSearch"); k.focus(); k.setSelectionRange(pos,pos); }
 });
 $("#backdrop").addEventListener("click", closePanel);
-document.addEventListener("keydown", function(e){ if(e.key === "Escape"){ if($("#docWrap").classList.contains("open")) closeDoc(); else if($("#modalWrap").classList.contains("open")) closeModal(); else closePanel(); } });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape"){ if($("#docWrap").classList.contains("open")) closeDoc(); else if($("#modalWrap").classList.contains("open")) closeModal(); else if(state.panel) closePanel(); else if(state.view === "car" && state.carZone){ state.carZone = null; renderCar(); } } });
 
 $("#loginForm").addEventListener("submit", function(e){
   e.preventDefault();

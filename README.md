@@ -15,10 +15,11 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Orders | Check in vehicles, inspection, build and send quotes, a printable customer quotation, approve or decline, extra-work approval, payment, shared job notes |
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
 | Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history |
-| Customers | Customer profiles, multiple vehicles, service history, lifetime spend, follow-ups |
+| Customers | Customer profiles, multiple vehicles with a photo and body shape, service history, lifetime spend, follow-ups |
+| Car view | The customer's own car in 3D — its shape, paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (how much of each wear part's interval the car has used, by mileage and by time) and **Parts in stock** (what you keep for each area). Pick a part on the car, or in the list beside it, to see what is there |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
 | Reports | Revenue over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
-| Settings | Five tabs — General (workshop name and details, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers), Timing (follow-ups, stalled-job thresholds, stock planning) |
+| Settings | Five tabs — General (workshop name and details, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers), Timing (follow-ups, stalled-job thresholds, stock planning, when a part turns amber on the car view) |
 
 ## Signing in
 
@@ -111,6 +112,19 @@ Full details: [docs/PROCESS.md](docs/PROCESS.md)
 9. Sign out and sign in as **marcus.lee / tech123** (Technician). You only see your own jobs,
    with no prices — but the labour you add still carries the shop's price.
 
+### The car view (2 minutes)
+
+1. Open **Orders → WO-1043**, go to **Inspection** and click **See it on the car**. The
+   brakes are red and the tyres amber, because that is what the checklist says.
+2. Turn the car by dragging, and switch **X-ray** to see the engine, battery, suspension and
+   exhaust. Click the brakes: the camera goes to them and the list shows the finding and
+   what is on the quote for it.
+3. Open **Customers**, pick anyone with a Mazda CX-5, and click the car icon beside it. It is
+   drawn as an SUV, on **Service life**: each bar is the share of the shop's interval used
+   since that part was last done, worked out from the mileage at each visit.
+4. Click **Car details** to take a photo of the car. The paint colour is picked from the
+   photo for you to check, and the body shape can be changed if the model name misled it.
+
 ## Project structure
 
 ```
@@ -122,7 +136,7 @@ docs/
   ARCHITECTURE.md     Current demo design and production target
   SECURITY.md         Security review of the demo, with severities
   SUPABASE_PLAN.md    Migration plan: schema, RLS policies, auth, phases
-  TEST_REPORT.md      Results of the 617 automated checks
+  TEST_REPORT.md      Results of the 693 automated checks
 tests/
   suite.js            Automated end-to-end test suite
 package.json          Test script
@@ -135,7 +149,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 617 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 693 passed, 0 failed`.
 
 ## Making it your own
 
@@ -199,6 +213,11 @@ the visitor controls. Specifically:
   password digest is a demo placeholder, not a password hash.
 - **Data lives in the browser**, so nothing is shared between devices or staff.
 - **No invoice numbering, GST, deposits or partial payments yet.**
+- **The 3D car is the right kind of car, not that car.** It is drawn from one of five body
+  shapes in the customer's paint colour, with their plate. Turning one photo into a true
+  model of a specific car needs a server-side AI service, which a static page cannot hold.
+- **The paint colour picked from a photo is a suggestion.** Light and background can fool
+  it, so it is shown for the user to confirm.
 - **The 6 months of history is generated, not real** — it is built from a fixed seed so every visitor sees the same workshop. It is internally consistent (payments match totals, stock movements match jobs), but it describes no actual business.
 
 Everything in that list is fixed by moving the data and the rules to a server.

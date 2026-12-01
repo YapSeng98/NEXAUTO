@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 617 of 617 checks passed.**
+**Result: 693 of 693 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -55,6 +55,63 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Service price list | 23 | 23 |
 | Money rules the shop sets | 18 | 18 |
 | Workshop details on the paperwork | 10 | 10 |
+| Car view | 28 | 28 |
+| Service life | 32 | 32 |
+| The customer's car | 16 | 16 |
+
+## The customer's car in 3D, and service life by mileage (v0.27.0)
+
+A **Car view** page: the customer's own car — one of five body shapes, in its
+paint colour, with its plate — read three ways. **Inspection** colours each area
+by the job's checklist; **Service life** shows the share of each wear part's
+interval used, from the mileage and dates on record; **Parts in stock** files the
+shelf under the area each part fits. 76 new checks in three sections.
+
+| Area | Checks | Passed |
+|---|---|---|
+| Car view | 28 | 28 |
+| Service life | 32 | 32 |
+| The customer's car | 16 | 16 |
+
+### How it was checked
+
+- **The figures** come from a car built inside the test, with check-ins at known
+  mileages and dates, so each has one right answer: 8,000 of 10,000 km used,
+  time making the oil overdue before distance does, a declined job and unapproved
+  extra work not counting, finished-but-unpaid work counting, a record of work
+  done elsewhere winning only when it is the more recent, and a record that
+  contradicts the odometer being refused.
+- **The picture**, which jsdom cannot draw, was checked in a headless Chrome
+  with WebGL: all five body shapes, the x-ray view, flying to an area, Service
+  life on a car from the demo history, and the page at phone width.
+
+### What the checks caught
+
+- **Dimming in x-ray silently did nothing.** three.js builds opaque and
+  transparent materials as different shaders, so making a part see-through needs
+  the material rebuilt. Only the screenshot showed it; every test passed.
+- **A green glow on every good part made the car noise**, and hid the one red
+  brake among it. Only what needs acting on glows now, pulsing for a few seconds
+  after a change and then holding still, so a phone is not redrawing forever.
+- **The suite ran out of memory.** Each section's shared window lived to the end
+  of the run. `S()` now closes them. jsdom still keeps about half a megabyte of
+  every closed window, which forcing garbage collection does not free — that is
+  jsdom, not the app: the app as last committed leaves the same behind. The
+  first 47 sections alone reach about 4.2 GB, so the suite was already at the old
+  4 GB limit; the full run peaks near 5 GB and `npm test` now allows 8 GB. The
+  lasting fix is to split the suite across processes.
+
+### Found while investigating, and not changed
+
+These were found reading the logic for this work. Each is reproduced in jsdom;
+none is fixed here, because each is a decision about how the shop works.
+
+| What | How to see it |
+|---|---|
+| **Unpriced extra work is charged at zero.** A technician's described-but-unpriced line added during service can be approved and the job paid without it ever being priced. The `needsPrice` check runs only when the quote is first sent | Technician adds "Something else" in service; advisor approves extra work, marks done, takes payment: the line is still `needsPrice` at $0 |
+| **Letting advisors see cost also lifts their discount cap.** The cap is tested as `!can("cost")`, so ticking one box changes the other | Owner gives advisors "See cost prices"; advisor discounts 300 on a 365 quote |
+| **Approve extra work ignores the approve permission.** It is gated on `edit`, unlike approving the quote | Turn off advisors' "Record the customer's answer"; they can still approve extra work |
+| **Add customer ignores the shop's tiers.** It offers a fixed Standard, Silver, Gold instead of Settings → Lists | Rename a tier, then add a customer |
 
 ## Visual pass, and a chart that lied (v0.25.0)
 

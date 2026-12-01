@@ -8,6 +8,7 @@ flowchart LR
   APP --> LS[("Browser storage<br/>nexauto_demo_v8")]
   APP -. "optional, visitor's own key" .-> AI["Anthropic API"]
   APP -. "SRI-pinned" .-> CDN["Chart.js"]
+  APP -. "SRI-pinned, fetched on first visit to Car view" .-> TJS["three.js r149"]
 ```
 
 - A single self-contained HTML file, hosted on GitHub Pages. No build step, no
@@ -53,7 +54,7 @@ see the same data. The backend that fixes that is in
 
 | Section | Contents |
 |---|---|
-| Constants | `STAGES`, `BASE_PERMS`, `PERM_DEFS`, `DEFAULT_LISTS`, `LIST_DEFS`, `DEFAULT_TIMINGS`, `DEFAULT_SERVICES`, `DEFAULT_MONEY`, `THEMES`, `NAV`, `ICON` |
+| Constants | `STAGES`, `BASE_PERMS`, `PERM_DEFS`, `DEFAULT_LISTS`, `LIST_DEFS`, `DEFAULT_TIMINGS`, `DEFAULT_SERVICES`, `DEFAULT_SCHEDULE`, `DEFAULT_MONEY`, `THEMES`, `NAV`, `ICON` |
 | Credentials | `digest()`, `setPassword()`, `checkPassword()` — demo-grade, see SECURITY.md H1 |
 | `seed()` / `buildHistory()` | Demo data, including six months of deterministic history |
 | Storage | `save()`, versioned load, `KEY` / `DB.v` |
@@ -66,6 +67,9 @@ see the same data. The backend that fixes that is in
 | Order panel | `renderOrderPanel`, `orderOverview`, `orderInspection`, `orderItems`, `orderNotes`, `orderActions` |
 | Quote document | `quoteDocHTML()`, `previewQuote()`, `openDoc()` — priced for advisors, a job sheet for technicians |
 | AI panel | `aiContext()`, `askClaude()` — off unless the visitor supplies a key |
+| Car view: logic | `zoneOfText()`, `partZone()`, `lineZone()` — which area of the car a checklist point, part or quote line belongs to; `bodyOf()`; `serviceLife()`; `carContext()` — which car is on the stage; `carReading()` |
+| Car view: page | `renderCar()`, `carListHTML()`, `carDetailHTML()`, `modalVehicle()`, `photoColor()`, `modalLifeRecord()` |
+| Car view: 3D | `car3Load()` fetches three.js; `car3Build()` makes the car from `CAR_BODIES`, lofting the body and glasshouse; `car3Sync()` paints it from the reading; `car3Frame()` draws only while something moves |
 | Actions | `doStartInsp`, `doFinishInsp`, `doSendQuote`, `doApprove`, `doApproveExtra`, `doDecline`, `doWorkDone` |
 | Modals | Check-in, edit job, customer, vehicle, part, labor, price item, payment, stock adjust, PO, supplier, service, shop details, money rules, user, list item, timings, app name, API key |
 | Events | Click, change, input and keydown delegation |
@@ -79,9 +83,15 @@ see the same data. The backend that fixes that is in
 | `nexauto_lockouts` | Failed sign-in counters per username | Until cleared or expired |
 | `nexauto_ai_key` | The visitor's own Anthropic key, if they added one | Until disconnected |
 
-**Bump `KEY` and `DB.v` together whenever the seed gains a field.** The app
-reseeds only when the version differs, so leaving it alone means returning
-visitors silently keep an older shape — which happened once already and is
+**Bump `KEY` and `DB.v` together whenever the seed gains a field that the code
+cannot do without.** A field that is optional and falls back when absent needs
+no bump, and must not get one, because a bump wipes every returning visitor's
+data. The car view's fields are all of that kind: `settings.schedule` falls back
+to the default schedule, and a vehicle's `body`, `color`, `photo` and `service`
+and a part's `zone` are worked out or left out when missing.
+
+The app reseeds only when the version differs, so leaving a required field
+without a bump means returning visitors silently keep an older shape — which happened once already and is
 recorded in [TEST_REPORT.md](TEST_REPORT.md).
 
 ### Stylesheet layers
@@ -97,9 +107,13 @@ overriding it — add to the last layer instead.
 - **Every check builds a jsdom window, and nothing closed them.** They stayed
   alive with their timers, so the suite's memory grew with the suite and Node
   died of heap exhaustion at around 600 checks. `T()` now closes any window a
-  check opened; windows built at section scope are shared by later checks, so
-  they sit below a watermark and survive. Raising `--max-old-space-size` alone
-  does not fix this — it only moves the cliff.
+  check opened. Windows built at section scope are shared by that section's
+  checks, so they survive the check — and used to survive the whole run, which
+  put the suite back over the limit at about 680 checks. `S()` now closes them
+  when the next section starts. jsdom still keeps about half a megabyte of every
+  window after it is closed — forcing garbage collection does not free it — so
+  the full run peaks near 5 GB and `npm test` allows 8 GB. That only moves the
+  cliff; the lasting fix is running the sections in more than one process.
 - **The suite must not repeat the storage key.** It reads `KEY` out of
   `index.html`. Writing `nexauto_demo_v7` into `suite.js` meant a seed bump broke
   every test at once, for a reason that looked nothing like the cause.
