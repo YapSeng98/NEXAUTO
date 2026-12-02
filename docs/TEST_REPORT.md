@@ -68,6 +68,34 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Dev, UAT and production | 8 | 8 |
 | The dashboard hero | 11 | 11 |
 
+## Smooth with real data: the speed pass (v0.31.2)
+
+Timed in a real (headless) Chrome with the demo data and with ten times as much,
+old and new side by side. Main-thread work for each action, in milliseconds:
+
+| Action | Before | After |
+|---|---|---|
+| Open Car view | 2,940 | **3** (the car appears a moment later) |
+| Switch to a car of another colour | 1,458 | **3** |
+| Save a new paint colour (with the next frame drawn) | 1,791 | **108** |
+| Pick an area of the car (with the next frame drawn) | 843 | **221** |
+| Dashboard, 10× data | 84 | **28** |
+
+- **The car is built once and repainted.** A new colour, or another car, used to
+  rebuild the whole model; now it changes the one paint material the body,
+  glasshouse and mirrors share, and swaps the plate (`car3Repaint()`).
+- **Picking an area no longer recompiles every part.** Dimming switched each
+  material between solid and see-through, which makes the graphics card
+  recompile it; in x-ray they now stay see-through and only their opacity moves.
+- **Pages show first, the 3D car follows.** Car view and the dashboard paint at
+  once and build the car straight after, behind "Loading the 3D car…".
+- **The dashboard reads the jobs once.** The chart drops each job into its period
+  (`dashSeries()`), and the cars-due scan files jobs by car once, instead of one
+  pass per period and one per car.
+
+The software-GPU browser used for timing exaggerates drawing costs; a phone or
+laptop with a graphics chip draws each frame far faster.
+
 ## Every label readable on a phone, and a light studio (v0.31.1)
 
 Every page checked at phone width (390 px) in light and dark, in a real browser.

@@ -48,6 +48,11 @@ bounds):
 So the demo is right for trying the app and for one small workshop on one
 device. Anything bigger needs the server design below.
 
+After the speed pass (v0.31.2) the dashboard's work at 10× data is 28 ms: the
+chart and the cars-due list each read the jobs once rather than once per day or
+once per car, so the cost grows with the data, not with the data squared. Car
+view no longer rebuilds the 3D car for another car or a new colour.
+
 ## The target architecture
 
 ```mermaid

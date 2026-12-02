@@ -2450,6 +2450,29 @@ function dashStats(pool, from, to, first){
   s.fresh = first ? s.served.filter(function(id){ return first[id] >= from && first[id] < to; }) : [];
   return s;
 }
+/* Each period of the chart in one pass over the jobs: every job is dropped into
+   its period by date, rather than every period scanning every job. With 30 days
+   shown that is one pass instead of thirty, which matters once a company has
+   tens of thousands of jobs. */
+function dashSeries(pool, bk){
+  var out = bk.map(function(){ return {revenue:0, profit:0, jobs:0, checked:0}; });
+  var first = bk[0].from, last = bk[bk.length - 1].to;
+  function slot(t){
+    if(t < first || t >= last) return -1;
+    var lo = 0, hi = bk.length - 1;
+    while(lo < hi){ var mid = (lo + hi + 1) >> 1; if(bk[mid].from <= t) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+  pool.forEach(function(o){
+    var i = slot(tms(o.createdAt));
+    if(i > -1) out[i].checked++;
+    if(o.stage === "completed" && isSettled(o)){
+      var j = slot(tms(o.payment.paidAt));
+      if(j > -1){ var t = totals(o); out[j].jobs++; out[j].revenue += t.total; out[j].profit += t.profit; }
+    }
+  });
+  return out;
+}
 // Hours, or days once it runs past two, read the way people say them.
 function fmtDur(h){
   if(h === null) return "—";
@@ -2588,10 +2611,12 @@ function teamCardHTML(s, R){
 /* Every customer's car measured against the service schedule: the work the
    workshop could be booking, and the cars to call about first. */
 function fleetDue(){
-  var cars = [], byItem = {};
+  var cars = [], byItem = {}, byCar = {};
+  // Every job filed under its car once, instead of every car scanning every job.
+  DB.orders.forEach(function(o){ (byCar[o.vehicleId] || (byCar[o.vehicleId] = [])).push(o); });
   DB.customers.forEach(function(c){
     c.vehicles.forEach(function(v){
-      var L = serviceLife(v, true), over = [], soon = [];
+      var L = serviceLife(v, true, byCar[v.id] || []), over = [], soon = [];
       L.items.forEach(function(r){
         if(r.status !== "overdue" && r.status !== "soon") return;
         (r.status === "overdue" ? over : soon).push(r);
@@ -2668,7 +2693,7 @@ function analysisHTML(){
   var since = DB.orders.reduce(function(a, o){ return Math.min(a, tms(o.createdAt)); }, Infinity);
   var cur = dashStats(pool, from, end, first), prev = from - (end - from) >= since ? dashStats(pool, from - (end - from), from, first) : null;
   var P = function(k){ return prev ? (k === "fresh" ? prev.fresh.length : prev[k]) : null; };
-  var series = bk.map(function(b){ return dashStats(pool, b.from, b.to, null); });
+  var series = dashSeries(pool, bk);
   var line = function(k){ return sparkHTML(series.map(function(x){ return x[k] || 0; })); };
   var span = R.label, rev = can("revenue"), tiles = [];
   if(rev){
@@ -2789,7 +2814,8 @@ function hero3Mount(){
   if(hero3.phase === "ready"){ host.appendChild(hero3.r.domElement); host.classList.add("on"); hero3Sync(); hero3Start(); return; }
   if(hero3.phase !== "idle") return;
   hero3.phase = "loading";
-  loadThree(hero3Init, function(){ hero3.phase = "failed"; });
+  // After the dashboard has painted: building the car is the slow part, and the panels need not wait for it.
+  loadThree(function(){ setTimeout(hero3Init, 30); }, function(){ hero3.phase = "failed"; });
 }
 function hero3Init(){
   var T = window.THREE, host = $("#heroCar"), r;
@@ -2823,12 +2849,17 @@ function hero3Sync(){
   var pick = heroPick(), paint = pick && pick.v.color ? pick.v.color : (DB.settings.color || "#0E7C3A"), plate = pick ? pick.v.plate : appName();
   var key = paint + "|" + plate;
   if(k.car && k.key === key) return;
-  if(k.car){ k.pivot.remove(k.car.root); car3Dispose(k.car); }
-  var car = car3Build(k.T, CAR_BODIES.sedan, paint);
-  car.plates.forEach(function(m){ m.material.map = car3Plate(k.T, plate); m.material.needsUpdate = true; });
-  car.root.position.x = -(car.S.x0 + car.S.x1) / 2;
-  k.blob.scale.set((car.S.x1 - car.S.x0) / 4.59, 1, 1);
-  k.pivot.add(car.root); k.car = car; k.key = key;
+  if(!k.car){
+    var car = car3Build(k.T, CAR_BODIES.sedan, paint);
+    car.root.position.x = -(car.S.x0 + car.S.x1) / 2;
+    k.blob.scale.set((car.S.x1 - car.S.x0) / 4.59, 1, 1);
+    k.pivot.add(car.root); k.car = car;
+  } else car3Repaint(k.T, k.car, paint);
+  if(k.plate !== plate){
+    k.car.plates.forEach(function(m){ if(m.material.map) m.material.map.dispose(); m.material.map = car3Plate(k.T, plate); m.material.needsUpdate = true; });
+    k.plate = plate;
+  }
+  k.key = key;
 }
 function hero3Start(){ if(hero3.phase === "ready" && !hero3.raf) hero3.raf = requestAnimationFrame(hero3Frame); }
 function hero3Stop(){ if(hero3.raf){ cancelAnimationFrame(hero3.raf); hero3.raf = 0; } }
@@ -3742,8 +3773,8 @@ function scheduleMatches(item, it){
   return (it.type === "part" && (item.parts || []).indexOf(it.sku) > -1) || (!!it.service && (item.services || []).indexOf(it.service) > -1);
 }
 function addMonths(iso, n){ var d = new Date(iso); d.setMonth(d.getMonth() + n); return d.toISOString(); }
-function serviceLife(v, lite){
-  var jobs = DB.orders.filter(function(o){ return o.vehicleId === v.id; });
+function serviceLife(v, lite, ownJobs){
+  var jobs = ownJobs || DB.orders.filter(function(o){ return o.vehicleId === v.id; });
   var done = jobs.filter(function(o){ return o.stage === "completed" || o.stage === "awaiting-payment"; });
   var open = jobs.filter(isOpenJob)[0] || null, recs = v.service || {}, now = Date.now();
   // The odometer is the highest reading on record: a check-in, or a job done elsewhere.
@@ -4351,7 +4382,8 @@ function carMsg(){
 }
 function car3Load(){
   if(car3.phase !== "idle") return;
-  if(window.THREE){ car3Init(); return; }
+  // Build after the page has painted, so the list is there at once and the car follows.
+  if(window.THREE){ car3.phase = "loading"; carMsg(); setTimeout(car3Init, 30); return; }
   car3.phase = "loading";
   loadThree(car3Init, function(){ car3.phase = "failed"; carMsg(); });   // shared with the dashboard, fetched once
 }
@@ -4886,6 +4918,14 @@ function car3Build(T, S, paint){
   });
   return {root:root, mats:mats, pick:pick, shell:shell, parts:parts, hl:{}, body:body, house:house, hide:hide, base:base, wind:wind, xray:xray, plates:plates, S:S, seam:seamMat, extra:[seamMat, grilleMat, meshTex]};
 }
+// A new colour changes the one paint material the body, glasshouse and mirrors share;
+// nothing is rebuilt. Pale paint reads chalky with metal in it, dark paint flat without.
+function car3Repaint(T, car, paint){
+  var c = new T.Color(paint || "#30373D"), hsl = {};
+  c.getHSL(hsl);
+  car.base.paint.color.copy(c);
+  car.base.paint.metalness = hsl.l > 0.55 ? 0.15 : 0.55;
+}
 function car3Dispose(car){
   car.root.traverse(function(o){ if(o.geometry) o.geometry.dispose(); });
   Object.keys(car.base).forEach(function(k){ car.base[k].dispose(); });
@@ -4900,10 +4940,11 @@ function car3Sync(rd){
   car3.rd = rd;
   var k = car3;
   if(k.phase !== "ready") return;
-  // The car on the stage is this customer's: rebuilt when the body or the paint changes.
+  // The car on the stage is this customer's. It is built once; another car or a new
+  // colour only repaints it, which is instant where a rebuild took over a second.
   var v = rd.ctx && rd.mode !== "parts" ? rd.ctx.v : null, bodyKey = "sedan", paint = v && v.color ? v.color : "";
-  if(!k.car || k.paint !== paint){
-    if(k.car){ k.scene.remove(k.car.root); car3Dispose(k.car); k.swapped = []; k.lastSel = undefined; }
+  if(k.car && k.paint !== paint){ car3Repaint(k.T, k.car, paint); k.paint = paint; }
+  if(!k.car){
     k.car = car3Build(k.T, CAR_BODIES[bodyKey], paint);
     k.scene.add(k.car.root);
     k.mats = k.car.mats; k.pick = k.car.pick;
@@ -4933,7 +4974,10 @@ function car3Sync(rd){
       m.userData.glow = m.emissiveIntensity;
       // In x-ray the picked area stays solid and the rest steps back.
       var dim = x && sel && (z !== sel || !!pt), op = m === car.wind && x ? 0.28 : m.userData.op;
-      var see = dim || m.userData.tr || op < 1;
+      // See-through for as long as x-ray is on, not just while dimmed: switching a material
+      // between solid and see-through makes the graphics card recompile it, and picking an
+      // area used to do that for every part of the car.
+      var see = x || m.userData.tr || op < 1;
       if(see !== m.transparent){ m.transparent = see; m.needsUpdate = true; }
       m.opacity = dim ? Math.min(op, 0.16) : op; m.depthWrite = !dim;
     });
@@ -4948,10 +4992,10 @@ function car3Sync(rd){
     var hc = {overdue:red, soon:amber}[row.status] || "#2F7CF6", tint = new k.T.Color(hc);
     car3PartMeshes(car, pt).forEach(function(m){
       var key = m.material.userData.key || "steel", h = car.hl[key];
-      if(!h){ h = car.hl[key] = car.base[key].clone(); h.userData = {key:key}; }
+      // Each lit copy is made, and compiled, once; after that only its colours change.
+      if(!h){ h = car.hl[key] = car.base[key].clone(); h.userData = {key:key}; h.transparent = false; h.opacity = 1; h.depthWrite = true; }
       h.color.copy(car.base[key].color).lerp(tint, 0.8);
       h.emissive.set(hc); h.emissiveIntensity = h.userData.glow = 0.5;
-      h.transparent = false; h.opacity = 1; h.depthWrite = true; h.needsUpdate = true;
       if(k.hlMats.indexOf(h) < 0) k.hlMats.push(h);
       m.userData.m0 = m.material; m.material = h; k.swapped.push(m);
     });
