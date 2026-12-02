@@ -1017,11 +1017,11 @@ T('A new part can be placed when it is added',()=>{const b=app();b.go('inventory
 T('A technician sees only cars on their own jobs',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.go('car');const opts=b.$$('#carCar option').map(o=>o.textContent);return opts.length>0&&opts.every(t=>/WO-104[347]/.test(t));});
 T('And no prices, while still seeing the parts',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.go('car');mode(b,'parts');pick(b,'brakes');return b.d.documentElement.dataset.canPrice==='0'&&b.$$('#carSide .amt').every(e=>e.hasAttribute('data-price'))&&side(b).includes('Brake pad set');});
 T('Signing out forgets the car for the next person',()=>{const b=app(null,{anon:true});b.login('alex.tan','owner123');fromJob(b,'WO-1046');b.signOut();b.login('marcus.lee','tech123');b.go('car');return b.$('#carCar').value!=='v3'&&!side(b).includes('SGP 2210 C');});
-T('Looking never changes a job',()=>{const b=app();const before=JSON.stringify(b.db().orders);b.go('car');['inspection','life','parts'].forEach(m=>{mode(b,m);[0,1,2].forEach(i=>{const r=b.$$('#carSide .car-zone')[i];if(!r)return;b.click(r);b.click('#carSide [data-action="car-zone"][data-zone=""]');});});b.click('[data-action="car-xray"]');return JSON.stringify(b.db().orders)===before;});
+T('Looking never changes a job',()=>{const b=app();const before=JSON.stringify(b.db().orders);b.go('car');['inspection','life','parts'].forEach(m=>{mode(b,m);[0,1,2].forEach(i=>{const r=b.$$('#carSide .car-zone')[i];if(!r)return;b.click(r);b.click('#carSide .car-detail-nav .link-btn');});});b.click('[data-action="car-xray"]');return JSON.stringify(b.db().orders)===before;});
 T('The 3D engine is fetched only here, pinned and integrity-checked',()=>{const b=app();const none=!b.$('script[src*="three"]');b.go('car');const s=b.$('script[src*="three@0.149.0"]');return none&&!!s&&s.integrity.startsWith('sha384-')&&s.crossOrigin==='anonymous';});
 T('Until it arrives the stage says so, and the list already works',()=>{const b=app();b.go('car');return b.$('#carMsg').textContent.includes('Loading')&&!b.$('#carStage').classList.contains('ready')&&!!row(b,'engine');});
 T('X-ray is a toggle that says which way it is',()=>{const b=app();b.go('car');const a=b.$('#carXray').getAttribute('aria-pressed');b.click('#carXray');return a==='true'&&b.$('#carXray').getAttribute('aria-pressed')==='false';});
-T('No script errors',()=>{const b=app();b.go('car');mode(b,'parts');mode(b,'life');pick(b,'engine');return b.errs.length===0;});
+T('No script errors',()=>{const b=app();b.go('car');mode(b,'parts');mode(b,'life');b.click('#carPins .car-pin[data-zone="engine"]');b.click('#carSide .car-detail-nav .link-btn');b.click('#carSide .car-item');return b.errs.length===0;});
 }
 
 // ============ 49. SERVICE LIFE ============
@@ -1043,8 +1043,9 @@ const life=(mut)=>{const db=app().db(),now=Date.now();db.settings.schedule=JSON.
   if(mut) mut(db,job);
   const b=app({[DBKEY]:JSON.stringify(db)});
   b.d.body.insertAdjacentHTML('beforeend','<button id="zgo" data-action="car-view-veh" data-id="vz"></button>');b.click('#zgo');return b;};
-const row=(b,z)=>b.$(`#carSide .car-zone[data-zone="${z}"]`);
-const open=(b,z)=>{b.click(`#carSide .car-zone[data-zone="${z}"]`);return b.$('#carSide').textContent;};
+// In Service life the list is items, so an area is opened from its pin on the car.
+const row=(b,z)=>b.$(`#carPins .car-pin[data-zone="${z}"]`);
+const open=(b,z)=>{b.click(`#carPins .car-pin[data-zone="${z}"]`);return b.$('#carSide').textContent;};
 const item=(b,name)=>b.$$('#carSide .car-life').find(e=>e.querySelector('b').textContent===name);
 T('A customer\'s car opens on Service life',()=>{const b=life();return b.$('.car-top .chip.active').textContent==='Service life'&&b.$('#carSide').textContent.includes('TST 1 A');});
 T('The mileage used is the highest reading on record',()=>{const b=life();return b.$('#carSide .car-intro').textContent.includes('58,000 km');});
@@ -1053,7 +1054,7 @@ T('Whichever comes first: time makes the oil overdue before distance does',()=>{
 T('Work done at the last visit reads 0%',()=>{const b=life();open(b,'brakes');return item(b,'Brake pads').querySelector('.badge').textContent==='0%';});
 T('Nothing on record reads No record, never a made-up figure',()=>{const b=life();open(b,'engine');const t=item(b,'Timing belt');return t.querySelector('.badge').textContent==='No record'&&!/\d+%/.test(t.querySelector('.badge').textContent);});
 T('An area with nothing known outranks one that is fine',()=>{const b=life();return row(b,'brakes').dataset.status==='unknown';});
-T('An area with nothing scheduled says so',()=>{const b=life();return row(b,'lights').dataset.status==='none'&&row(b,'lights').textContent.includes('Nothing on the schedule');});
+T('An area with nothing scheduled says so',()=>{const b=life();return row(b,'lights').dataset.status==='none'&&open(b,'lights').includes('Nothing in lights is on the shop\'s service schedule');});
 T('Past one full interval with no record, it says the part has fallen due',()=>{const b=life(db=>{db.orders.find(o=>o.id==='WO-9002').mileage=212000;});open(b,'engine');return item(b,'Timing belt').textContent.includes('at least 2 times since new');});
 T('A declined job does not count as doing the work',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,50,[{type:'part',sku:'OIL-5W30',name:'oil'}],'declined'));});open(b,'engine');return item(b,'Engine oil and filter').textContent.includes('9,000 km of 10,000 km');});
 T('But its check-in still counts as a mileage reading',()=>{const b=life((db,job)=>{db.orders.push(job('WO-9003',59000,50,[],'declined'));});return b.$('#carSide .car-intro').textContent.includes('59,000 km');});
@@ -1086,15 +1087,14 @@ S('50 The customer\'s car');
 {
 const go=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="g${vid}" data-action="car-view-veh" data-id="${vid}"></button>`);b.click('#g'+vid);};
 const edit=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="e${vid}" data-action="veh-edit" data-id="${vid}"></button>`);b.click('#e'+vid);};
-T('The body shape is worked out from the model',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');const t=b.$('#panelBody').textContent;return t.includes('Mazda 3 2018Sedan')&&t.includes('Mazda CX-5 2021SUV');});
-T('Common nameplates map to the right shape',()=>{const b=app();const db=b.db();const models=[['Honda Jazz 2017','Hatchback'],['Toyota Hilux 2020','Pickup'],['Toyota Alphard 2019','MPV'],['BMW X5 2021','SUV'],['Volkswagen Golf 2018','Hatchback'],['Toyota Corolla 2018','Sedan'],['Mercedes C180 2019','Sedan']];
-  db.customers.push({id:'cq',name:'Q',phone:'9000 0002',tier:'Standard',vehicles:models.map((m,i)=>({id:'vq'+i,plate:'Q '+i,model:m[0]}))});const c=app({[DBKEY]:JSON.stringify(db)});c.go('customers');c.click('[data-action="open-customer"][data-id="cq"]');
-  const lines=c.$$('#panelBody .line');return models.every((m,i)=>lines[i].textContent.includes(m[0]+m[1]));});
-T('Each car on the customer page opens on the car view',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="car-view-veh"][data-id="v8"]');return b.$('#v-car').classList.contains('active')&&!b.$('#panel').classList.contains('open')&&b.$('#carSide').textContent.includes('SGP 9034 H')&&b.$('#carSide').textContent.includes('SUV');});
+T('Each car on the customer page is named by its colour',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');const t=b.$('#panelBody').textContent;return t.includes('Mazda 3 2018Red')&&t.includes('Mazda CX-5 2021Silver');});
+T('A colour off the swatches is a custom colour, and none says so',()=>{const b=app();const db=b.db();db.customers.push({id:'cq',name:'Q',phone:'9000 0002',tier:'Standard',vehicles:[{id:'vq0',plate:'Q 0',model:'Honda Jazz 2017',color:'#123456'},{id:'vq1',plate:'Q 1',model:'Toyota Hilux 2020'}]});const c=app({[DBKEY]:JSON.stringify(db)});c.go('customers');c.click('[data-action="open-customer"][data-id="cq"]');
+  const lines=c.$$('#panelBody .line');return lines[0].textContent.includes('Custom colour')&&lines[1].textContent.includes('No colour set');});
+T('Each car on the customer page opens on the car view',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="car-view-veh"][data-id="v8"]');return b.$('#v-car').classList.contains('active')&&!b.$('#panel').classList.contains('open')&&b.$('#carSide').textContent.includes('SGP 9034 H')&&b.$('#carSide').textContent.includes('Silver');});
 T('A car with no visits has no inspection to show, and says so',()=>{const b=app();go(b,'v8');b.click('[data-action="car-mode"][data-m="inspection"]');return b.$('#carSide').textContent.includes('no visits on record');});
-T('Shape, paint and photo can be set on the car',()=>{const b=app();edit(b,'v8');b.F('body').value='mpv';b.F('color').value='#a3231d';b.F('image').value=PNG;b.submit();const v=b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8');return !b.modalOpen()&&v.body==='mpv'&&v.color==='#A3231D'&&v.photo===PNG;});
-T('The chosen shape wins over the model name',()=>{const b=app();edit(b,'v8');b.F('body').value='pickup';b.submit();go(b,'v8');return b.$('#carSide').textContent.includes('Pickup');});
-T('And clearing it goes back to the model',()=>{const b=app();edit(b,'v8');b.F('body').value='mpv';b.submit();edit(b,'v8');b.F('body').value='';b.submit();return !('body' in b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8'));});
+T('Paint and photo can be set on the car',()=>{const b=app();edit(b,'v8');b.F('color').value='#a3231d';b.F('image').value=PNG;b.submit();const v=b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8');return !b.modalOpen()&&v.color==='#A3231D'&&v.photo===PNG;});
+T('There is one car model, so no shape to pick',()=>{const b=app();edit(b,'v8');const none=!b.F('body');b.F('color').value='#1f4c8c';b.submit();go(b,'v8');return none&&b.$('#carSide .car-carhead').textContent.includes('Blue');});
+T('A shape saved by an older version is dropped when the car is saved',()=>{const s0=app();const db=s0.db();db.customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8').body='mpv';const b=app({[DBKEY]:JSON.stringify(db)});edit(b,'v8');b.submit();return !('body' in b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id==='v8'));});
 T('A swatch sets the colour, and Not set clears it',()=>{const b=app();edit(b,'v8');b.click('[data-action="veh-color"][data-c="#1F4C8C"]');const a=b.F('color').value;b.click('[data-action="veh-color"][data-c=""]');return a==='#1F4C8C'&&b.F('color').value==='';});
 T('Only a real colour is saved',()=>{const b=app();edit(b,'v8');b.F('color').value='red';b.submit();return b.modalOpen()&&b.err().includes('colour');});
 T('The photo field takes a picture with the camera',()=>{const b=app();edit(b,'v8');const f=b.$('#imgFile');return f.getAttribute('capture')==='environment'&&b.$('[data-action="pick-image"]').textContent==='Take photo';});
@@ -1103,7 +1103,7 @@ T('The photo shows beside the car',()=>{const b=app();edit(b,'v8');b.F('image').
 T('A technician can photograph a car on their job',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');edit(b,'v1');return b.modalOpen()&&b.$('#modalTitle').textContent==='Car details';});
 T('Without check-in rights the details stay shut',()=>{const s=app();const db=s.db();db.settings.perms={technician:{checkin:false}};const b=app({[DBKEY]:JSON.stringify(db)},{anon:true});b.login('marcus.lee','tech123');edit(b,'v1');return !b.modalOpen();});
 T('Other customers\' cars stay out of a technician\'s car view',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');go(b,'v8');return !b.$('#carSide').textContent.includes('SGP 9034 H');});
-T('No script errors',()=>{const b=app();edit(b,'v8');b.F('body').value='suv';b.submit();go(b,'v8');return b.errs.length===0;});
+T('No script errors',()=>{const b=app();edit(b,'v8');b.F('color').value='#7a5a3c';b.submit();go(b,'v8');return b.errs.length===0;});
 }
 
 // ============ 51. NOTHING FIXED IN CODE ============
@@ -1119,11 +1119,14 @@ T('How thin stock cover gets before it is flagged is the shop\'s call',()=>{cons
 T('When a mileage reading counts as old is the shop\'s call',()=>{const mk=t=>withDb(db=>{db.customers.push({id:'cy',name:'Old Reading',phone:'9000 0009',tier:'Standard',vehicles:[{id:'vy',plate:'OLD 1',model:'Toyota Vios 2019'}]});const at=new Date(Date.now()-100*86400000).toISOString();db.orders.push({id:'WO-9101',customerId:'cy',vehicleId:'vy',stage:'completed',advisorId:'s3',technicianId:'s4',mileage:40000,complaint:'',createdAt:at,stageSince:at,inspection:[],quoteStatus:'approved',workDone:true,discount:0,items:[],payment:{method:'Card',amount:0,paidAt:at},log:[],remarks:[]});if(t)db.settings.timings={mileageStale:t};});
   const old=b=>{b.d.body.insertAdjacentHTML('beforeend','<button id="zy" data-action="car-view-veh" data-id="vy"></button>');b.click('#zy');return b.$('#carSide .car-intro').textContent.includes('driven since');};
   return old(mk(0))&&!old(mk(365));});
-T('A shop can file its own words under an area, in its own language',()=>{const b=withDb(db=>{db.settings.areaMatch=[['brakes','刹车|brak']];const o=db.orders.find(x=>x.id==='WO-1046');o.inspection[5].name='刹车片';o.inspection[5].status='problem';});b.go('car');return b.$('#carSide .car-zone[data-zone="brakes"]').dataset.status==='problem';});
-T('A broken pattern, or one naming no real area, is skipped rather than fatal',()=>{const b=withDb(db=>{db.settings.areaMatch=[['brakes','('],['nowhere','oil'],['engine','oil']];});b.go('car');return b.errs.length===0&&!!b.$('#carSide .car-zone[data-zone="engine"]');});
-T('A shop can say which of its models are which shape',()=>{const b=withDb(db=>{db.settings.bodyMatch=[['suv','proton x70']];db.customers.find(c=>c.id==='c1').vehicles[0].model='Proton X70 2022';});b.go('customers');b.click('[data-action="open-customer"][data-id="c1"]');return b.$('#panelBody').textContent.includes('Proton X70 2022SUV');});
+T('A shop can file its own words under an area, in its own language',()=>{const b=withDb(db=>{db.settings.areaWords=[['brakes',['刹车']]];const o=db.orders.find(x=>x.id==='WO-1046');o.inspection[5].name='刹车片';o.inspection[5].status='problem';});b.go('car');return b.$('#carSide .car-zone[data-zone="brakes"]').dataset.status==='problem';});
+T('Odd characters are taken literally, and a word naming no real area is skipped',()=>{const b=withDb(db=>{db.settings.areaWords=[['brakes',['(','[a-z]']],['nowhere',['oil']],['engine',['oil']]];});b.go('car');return b.errs.length===0&&!!b.$('#carSide .car-zone[data-zone="engine"]')&&b.$('#carSide .car-zone[data-zone="brakes"]').dataset.status==='none';});
+T('The areas are edited in Settings, in the shop\'s own words',()=>{const b=app();b.setTab('lists');const card=b.$$('#v-settings .card').find(c=>c.textContent.includes('Areas of the car'));b.click('[data-action="area-edit"][data-z="brakes"]');b.F('words').value='Brake, 刹车\nbrake,  pad ';b.submit();const w=b.db().settings.areaWords;
+  return !!card&&!b.modalOpen()&&JSON.stringify(w.find(e=>e[0]==='brakes')[1])==='["brake","刹车","pad"]'&&w.find(e=>e[0]==='engine')[1].includes('oil')&&b.toast().includes('Brakes updated');});
+T('Restore default puts every area back',()=>{const b=withDb(db=>{db.settings.areaWords=[['brakes',['x']]];});b.setTab('lists');b.click('[data-action="area-reset"]');return !('areaWords' in b.db().settings)&&b.$('#v-settings').textContent.includes('brake pad');});
+T('Only owners and managers change the areas',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.go('settings');b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="area-edit" data-z="brakes"></button>');b.click('#x');return !b.modalOpen()&&b.toast().includes('owner or manager');});
 T('The new thresholds are edited in Settings, and must be at least 1',()=>{const b=app();b.setTab('timing');b.click('[data-action="timing-edit"][data-g="5"]');b.F('lapsedDays').value='0';b.submit();const refused=b.modalOpen()&&b.err().includes('at least 1');b.F('lapsedDays').value='90';b.submit();return refused&&!b.modalOpen()&&b.db().settings.timings.lapsedDays===90;});
-T('No script errors',()=>{const b=withDb(db=>{db.settings.areaMatch=[['brakes','[']];db.settings.bodyMatch=[['van','x']];});b.go('car');b.go('customers');b.go('insights');return b.errs.length===0;});
+T('No script errors',()=>{const b=withDb(db=>{db.settings.areaWords=[['brakes',['[']],['tyres',[]]];});b.go('car');b.go('customers');b.go('insights');b.setTab('lists');return b.errs.length===0;});
 }
 
 // ============ 52. RESEARCHED DEFAULTS, AND LOGIC THAT HOLDS ============
@@ -1136,7 +1139,7 @@ const DAY=86400000;
 const withDb=(mut,opts)=>{const db=app().db();mut(db,Date.now());return app({[DBKEY]:JSON.stringify(db)},opts);};
 const job=(now,id,veh,km,ago,items,stage='completed',extra={})=>Object.assign({id,customerId:'cz',vehicleId:veh,stage,advisorId:'s3',technicianId:'s4',mileage:km,complaint:'',createdAt:new Date(now-ago*DAY).toISOString(),stageSince:new Date(now-ago*DAY).toISOString(),inspection:[],quoteStatus:'approved',workDone:stage==='completed',discount:0,items:items.map((x,i)=>Object.assign({id:'zz'+id+i,qty:1,price:1,cost:0,approved:true},x)),payment:stage==='completed'?{method:'Card',amount:1,paidAt:new Date(now-ago*DAY).toISOString()}:null,log:[],remarks:[]},extra);
 const car=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="go${vid}" data-action="car-view-veh" data-id="${vid}"></button>`);b.click('#go'+vid);};
-const open=(b,z)=>{b.click(`#carSide .car-zone[data-zone="${z}"]`);return b.$('#carSide').textContent;};
+const open=(b,z)=>{b.click(`#carPins .car-pin[data-zone="${z}"]`);return b.$('#carSide').textContent;};
 const item=(b,name)=>b.$$('#carSide .car-life').find(e=>e.querySelector('b').textContent.startsWith(name));
 T('Oil follows hot, stop-start driving: 10,000 km or 6 months',()=>{const s=app().db().settings.schedule.find(x=>x.id==='sc1');return s.km===10000&&s.months===6;});
 T('Cabin filter, alignment, battery, wipers and timing belt follow the research',()=>{const s=app().db().settings.schedule,g=id=>s.find(x=>x.id===id);return g('sc8').km===10000&&g('sc5').km===10000&&g('sc6').months===24&&g('sc7').months===6&&g('sc9').months===60;});
@@ -1164,13 +1167,111 @@ T('No script errors',()=>{const b=app();b.openOrder('WO-1043');b.tab('inspection
 }
 
 // ============ 53. EACH CAR IN ITS OWN COLOUR ============
-// Cars of one body shape share a shape, so their paint is what tells them apart.
+// Every car is drawn as the same model, so its paint is what tells them apart.
 S('53 Each car in its own colour');
 {
 T('The demo cars come in their own colours',()=>{const d=app().db(),v=id=>d.customers.flatMap(c=>c.vehicles).find(x=>x.id===id);return v('v1').color==='#F1F2EF'&&v('v3').color==='#A3231D'&&v('v4').color==='#1F4C8C'&&v('v7').color==='#1D2023';});
 T('Cars from the history are painted too, in a realistic spread',()=>{const cars=app().db().customers.flatMap(c=>c.vehicles).filter(v=>/^hv/.test(v.id));const cols=new Set(cars.map(v=>v.color));return cars.every(v=>/^#[0-9A-F]{6}$/.test(v.color))&&cols.size>=4;});
 T('A plate always gets the same colour',()=>{const a=app().db(),b=app().db(),pa=a.customers.find(c=>c.id==='hc0').vehicles[0],pb=b.customers.find(c=>c.id==='hc0').vehicles[0];return pa.plate===pb.plate&&pa.color===pb.color;});
 T('Car details opens on the car\'s own colour',()=>{const b=app();b.d.body.insertAdjacentHTML('beforeend','<button id="e3" data-action="veh-edit" data-id="v3"></button>');b.click('#e3');return b.F('color').value==='#A3231D'&&b.$('#modalBody .swatch.active').dataset.c==='#A3231D';});
+}
+
+// ============ 54. SERVICE LIFE, ITEM BY ITEM ============
+// The list is the maintenance items themselves, most urgent first, each saying
+// where it is on the car. Picking one puts that part, and only it, on show.
+S('54 Service life, item by item');
+{
+const DAY=86400000;
+const car=(b,vid)=>{b.d.body.insertAdjacentHTML('beforeend',`<button id="go${vid}${b.d.querySelectorAll('button').length}" data-action="car-view-veh" data-id="${vid}"></button>`);b.click(b.d.body.lastElementChild);};
+const mk=(mut)=>{const db=app().db(),now=Date.now();db.customers.push({id:'cz',name:'Item Test',phone:'9000 0031',tier:'Standard',vehicles:[{id:'vi',plate:'ITM 1',model:'Toyota Vios 2019'}]});
+  const job=(id,km,ago,items)=>({id,customerId:'cz',vehicleId:'vi',stage:'completed',advisorId:'s3',technicianId:'s4',mileage:km,complaint:'',createdAt:new Date(now-ago*DAY).toISOString(),stageSince:new Date(now-ago*DAY).toISOString(),inspection:[],quoteStatus:'approved',workDone:true,discount:0,items:items.map((x,i)=>Object.assign({id:'zi'+id+i,qty:1,price:1,cost:0,approved:true},x)),payment:{method:'Card',amount:1,paidAt:new Date(now-ago*DAY).toISOString()},log:[],remarks:[]});
+  // Oil done 400 days ago is overdue on time; pads done at the last visit are fine; the rest have no record.
+  db.orders.push(job('WO-9301',50000,400,[{type:'part',sku:'OIL-5W30',name:'oil'}]));
+  db.orders.push(job('WO-9302',58000,100,[{type:'part',sku:'BRK-PADF1',name:'pads'}]));
+  if(mut)mut(db);const b=app({[DBKEY]:JSON.stringify(db)});car(b,'vi');return b;};
+const rows=b=>b.$$('#carSide .car-item');
+const RANK={overdue:0,soon:1,unknown:2,ok:3,na:4};
+const name=b=>b.$('#carSide .car-life b').textContent;
+T('Service life lists each item, most urgent first',()=>{const b=mk();const r=rows(b);const st=r.map(x=>RANK[x.dataset.status]);return r.length===10&&st.every((v,i)=>!i||st[i-1]<=v)&&r[0].dataset.item==='sc1'&&r[r.length-1].dataset.item==='sc2';});
+T('Each row says where the part is on the car',()=>{const b=mk();const t=id=>rows(b).find(r=>r.dataset.item===id).textContent;return t('sc1').includes('Under the bonnet')&&t('sc2').includes('At each wheel')&&t('sc7').includes('Base of the windscreen');});
+T('Picking an item opens it, says where it is, and marks its area on the car',()=>{const b=mk();b.click('#carSide .car-item[data-item="sc2"]');const t=b.$('#carSide').textContent;return name(b).startsWith('Brake pads')&&t.includes('inside the caliper that squeezes the disc')&&b.$('#carPins .car-pin[data-zone="brakes"]').classList.contains('on');});
+T('Next and previous follow the list, round the ends',()=>{const b=mk();const order=rows(b).map(r=>r.dataset.item);const names=Object.fromEntries(b.db().settings.schedule.map(x=>[x.id,x.name]));b.click(`#carSide .car-item[data-item="${order[0]}"]`);b.click('#carSide [data-action="car-step"][data-d="1"]');const second=name(b);b.click('#carSide [data-action="car-step"][data-d="-1"]');b.click('#carSide [data-action="car-step"][data-d="-1"]');return second.startsWith(names[order[1]])&&name(b).startsWith(names[order[order.length-1]]);});
+T('All items goes back to the list',()=>{const b=mk();b.click('#carSide .car-item[data-item="sc2"]');b.click('#carSide [data-action="car-item"][data-item=""]');return rows(b).length===10;});
+T('Its area is one tap away, and the area can show each item on the car',()=>{const b=mk();b.click('#carSide .car-item[data-item="sc2"]');b.click('#carSide [data-action="car-zone"][data-zone="brakes"]');const area=b.$('#carSide h2').textContent==='Brakes'&&!!b.$('#carSide [data-action="car-item"][data-item="sc3"]');b.click('#carSide [data-action="car-item"][data-item="sc3"]');return area&&b.$('#carSide').textContent.includes('reservoir on the brake master cylinder');});
+T('Escape, or another mode, closes the item',()=>{const b=mk();b.click('#carSide .car-item[data-item="sc2"]');b.d.dispatchEvent(new b.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));const back=rows(b).length===10;b.click('#carSide .car-item[data-item="sc2"]');b.click('[data-action="car-mode"][data-m="inspection"]');b.click('[data-action="car-mode"][data-m="life"]');return back&&rows(b).length===10;});
+T('An item saved before parts existed still finds its part',()=>{const b=mk(db=>{db.settings.schedule.forEach(x=>{delete x.part;});});return rows(b).find(r=>r.dataset.item==='sc2').textContent.includes('At each wheel');});
+T('The shop picks where on the car an item is',()=>{const b=mk();b.setTab('lists');b.click('[data-action="sched-edit"][data-id="sc5"]');const was=b.F('where').value;b.set('where','part:shocks');b.submit();const it=b.db().settings.schedule.find(x=>x.id==='sc5');return was==='part:alignment'&&it.part==='shocks'&&it.zone==='suspension';});
+T('Elsewhere in an area leaves the part open, and the item says so',()=>{const b=mk();b.setTab('lists');b.click('[data-action="sched-edit"][data-id="sc7"]');b.set('where','zone:glass');b.submit();const it=b.db().settings.schedule.find(x=>x.id==='sc7');car(b,'vi');b.click('#carSide .car-item[data-item="sc7"]');return it.part===''&&it.zone==='glass'&&b.$('#carSide .car-where').textContent.includes('Somewhere in wipers and glass');});
+T('A new item can point at its part',()=>{const b=mk();b.setTab('lists');b.click('[data-action="sched-add"]');b.F('name').value='Spark plugs';b.F('km').value='40000';b.set('where','part:plugs');b.submit();const it=b.db().settings.schedule.find(x=>x.name==='Spark plugs');return !!it&&it.part==='plugs'&&it.zone==='engine';});
+T('The schedule offers every part the car shows, by area',()=>{const b=app();b.setTab('lists');b.click('[data-action="sched-edit"][data-id="sc1"]');const g=b.$$('#modalForm select[name="where"] optgroup');return g.length===10&&g[0].label==='Engine and oil'&&b.$$('#modalForm select[name="where"] option').length===30;});
+T('No script errors',()=>{const b=mk();rows(b).slice(0,4).map(r=>r.dataset.item).forEach(id=>{b.click(`#carSide .car-item[data-item="${id}"]`);b.click('#carSide [data-action="car-step"][data-d="1"]');b.click('#carSide [data-action="car-item"][data-item=""]');});b.click('[data-action="car-xray"]');b.click('[data-action="car-reset"]');return b.errs.length===0;});
+}
+
+// ============ 55. THE SHOP'S OWN WORDING, NUMBERS AND FOLLOW-UPS ============
+// What goes on the paperwork, how jobs are numbered and which reminders a
+// customer gets are decisions the shop makes, so they are its data.
+S('55 The shop\'s own wording, numbers and follow-ups');
+{
+const withDb=(mut,opts)=>{const db=app().db();mut(db);return app({[DBKEY]:JSON.stringify(db)},opts);};
+const gen=b=>b.setTab('general');
+const as=(u,p)=>{const c=app(null,{anon:true});c.login(u,p);return c;};
+const quote=b=>{b.openOrder('WO-1043');b.tab('items');b.click('[data-action="preview-quote"]');return b.$('#docBody').textContent;};
+const iso=d=>{const x=new Date(Date.now()+d*86400000);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
+T('Quotation terms are the shop\'s own, and the validity line stays',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('quoteTerms').value='Parts carry a 6-month warranty.';b.submit();const t=quote(b);return t.includes('Parts carry a 6-month warranty.')&&!t.includes('Prices include parts and labour')&&/valid for \d+ days/.test(t);});
+T('Cleared, the terms are left off and only the validity line remains',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('quoteTerms').value='';b.submit();quote(b);return b.$('#docBody .qd-foot').textContent.trim().startsWith('This quotation is valid for');});
+T('The health report carries the shop\'s own note',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('reportNote').value='Ask us about our tyre hotel.';b.submit();b.go('car');b.click('[data-action="car-report"]');return b.$('#docBody').textContent.includes('Ask us about our tyre hotel.');});
+T('Until the shop writes its own, the defaults are shown',()=>{const b=app();gen(b);const t=b.$('#v-settings').textContent;return t.includes('Terms on the quotation')&&t.includes('Prices include parts and labour');});
+T('Jobs and purchase orders are numbered the shop\'s way',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('order').value='JOB-';b.F('nextWO').value='5001';b.F('po').value='PO/';b.F('nextPO').value='900';b.submit();const shown=b.$('#v-settings').textContent.includes('JOB-5001');b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();return shown&&b.db().orders.some(o=>o.id==='JOB-5001')&&b.db().nextWO===5002;});
+T('A number already used is skipped, never issued twice',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('nextWO').value='1043';b.submit();b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();const ids=b.db().orders.map(o=>o.id);return new Set(ids).size===ids.length&&!b.modalOpen();});
+T('A prefix with spaces or symbols is refused',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('order').value='W O#';b.submit();return b.modalOpen()&&b.err().includes('letters, numbers');});
+T('Only the owner changes the numbering',()=>{const m=as('joanne.lim','manager123');m.go('settings');m.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="numbering"></button>');m.click('#x');return !m.modalOpen()&&m.toast().includes('owner');});
+T('A follow-up can be added by hand from the customer page',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="opp-add"][data-id="c3"]');b.F('text').value='Insurance renewal';b.F('due').value=iso(20);b.submit();const op=b.db().opportunities.find(o=>o.customerId==='c3'&&o.type==='custom');return !b.modalOpen()&&!!op&&op.status==='open'&&b.$('#panelBody').textContent.includes('Insurance renewal');});
+T('It offers the shop\'s own reasons, and anything else can be typed',()=>{const b=withDb(db=>{db.settings.lists.followUps=['Road tax','Warranty ending'];});b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="opp-add"][data-id="c3"]');const o=b.$$('#oppIdeas option').map(x=>x.value).join();b.F('text').value='Promised a call about the clutch';b.F('due').value=iso(3);b.submit();return o==='Road tax,Warranty ending'&&b.db().opportunities.some(x=>x.text==='Promised a call about the clutch');});
+T('A date in the past is refused',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="opp-add"][data-id="c3"]');b.F('text').value='Road tax';b.F('due').value=iso(-3);b.submit();return b.modalOpen()&&b.err().includes('today or a later date');});
+T('A technician cannot add one',()=>{const t=as('marcus.lee','tech123');t.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="opp-add" data-id="c1"></button>');t.click('#x');return !t.modalOpen();});
+T('Follow-up reasons are a list the shop edits',()=>{const b=app();b.setTab('lists');return b.$('#v-settings').textContent.includes('Follow-up reasons');});
+const net=o=>Math.max(0,o.items.reduce((a,i)=>a+i.qty*i.price,0)-(o.discount||0));
+T('Whole amounts stay whole',()=>{const b=app();const n=net(b.order('WO-1043'));b.openOrder('WO-1043');b.tab('items');return n%1===0&&b.$('#panelBody .grand').textContent==='Total$'+n.toLocaleString();});
+T('An amount with cents shows them',()=>{const b=withDb(db=>{db.settings.money.taxRate=9;db.orders.find(o=>o.id==='WO-1043').discount=0;db.orders.find(o=>o.id==='WO-1043').items[0].price=101;});const n=net(b.order('WO-1043'));const t=n+Math.round(n*9)/100;b.openOrder('WO-1043');b.tab('items');return t%1!==0&&b.$('#panelBody .grand').textContent==='Total$'+t.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});});
+T('No script errors',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.submit();b.click('[data-action="shop-details"]');b.submit();b.go('customers');b.click('[data-action="open-customer"][data-id="c1"]');return b.errs.length===0;});
+}
+
+// ============ 56. THE DASHBOARD ANALYSIS ============
+// Every figure is checked against the jobs themselves, and each role sees only
+// what it may: money for those with the revenue right, own jobs for a technician.
+S('56 Dashboard analysis');
+{
+const DAY=86400000;
+const win=days=>{const t=new Date();t.setHours(0,0,0,0);const end=t.getTime()+DAY;return {from:end-days*DAY,to:end};};
+const inWin=(iso,w)=>{const t=new Date(iso).getTime();return t>=w.from&&t<w.to;};
+const paidIn=(db,w,f=()=>true)=>db.orders.filter(o=>o.stage==='completed'&&o.payment&&o.payment.settled!==false&&inWin(o.payment.paidAt,w)&&f(o));
+const net=o=>Math.max(0,o.items.reduce((a,i)=>a+i.qty*i.price,0)-(o.discount||0));
+const tile=(b,label)=>{const t=b.$$('#v-dashboard .stat').find(e=>e.querySelector('.label').textContent===label);return t?t:null;};
+const val=(b,label)=>{const t=tile(b,label);return t?t.querySelector('.value').textContent:null;};
+const ana=b=>b.$('#v-dashboard .analysis');
+T('The dashboard shows how the workshop is doing, over 30 days to start with',()=>{const b=app();return !!ana(b)&&ana(b).textContent.includes('How the workshop is doing')&&b.$('#v-dashboard [data-action="dash-range"].active').textContent==='30 days';});
+T('Revenue is the paid jobs of the period, to the dollar',()=>{const b=app();const db=b.db();const r=paidIn(db,win(30)).reduce((a,o)=>a+net(o),0);return val(b,'Revenue')==='$'+r.toLocaleString();});
+T('Jobs finished counts the same jobs',()=>{const b=app();return val(b,'Jobs finished and paid')===String(paidIn(b.db(),win(30)).length);});
+T('Cars checked in counts the check-ins of the period',()=>{const b=app();const n=b.db().orders.filter(o=>inWin(o.createdAt,win(30))).length;return val(b,'Cars checked in')===String(n);});
+T('New customers are those whose first visit falls in the period',()=>{const b=app();const db=b.db(),w=win(30),first={};db.orders.forEach(o=>{const t=new Date(o.createdAt).getTime();if(!(o.customerId in first)||t<first[o.customerId])first[o.customerId]=t;});const n=Object.values(first).filter(t=>t>=w.from&&t<w.to).length;return val(b,'New customers')===String(n);});
+T('The period can be changed, and the figures follow',()=>{const b=app();b.click('#v-dashboard [data-action="dash-range"][data-r="7d"]');return b.$('#v-dashboard [data-action="dash-range"].active').textContent==='7 days'&&val(b,'Jobs finished and paid')===String(paidIn(b.db(),win(7)).length);});
+T('Each figure is set against the period before',()=>{const b=app();return tile(b,'Revenue').querySelector('.delta').textContent.includes('the 30 days before');});
+T('When the records do not reach back a whole period, it says so instead of showing a rise',()=>{const b=app();b.click('#v-dashboard [data-action="dash-range"][data-r="6m"]');const d=tile(b,'Revenue').querySelector('.delta');return d.classList.contains('flat')&&d.textContent.includes('No figures to compare with the 6 months before')&&!b.$('#v-dashboard .delta.good, #v-dashboard .delta.bad');});
+T('The trend has a column per day, each telling its own figures',()=>{const b=app();const c=b.$$('#v-dashboard .cols .col');return c.length===30&&c.every(x=>/\$[\d,]+/.test(x.dataset.tip)&&x.getAttribute('aria-label')===x.dataset.tip);});
+T('Its figures can also be read as a table',()=>{const b=app();return b.$$('#v-dashboard .figs tbody tr').length===30;});
+T('By 90 days it goes by week, and by 6 months by month',()=>{const b=app();b.click('#v-dashboard [data-action="dash-range"][data-r="90d"]');const w=b.$$('#v-dashboard .cols .col').length;b.click('#v-dashboard [data-action="dash-range"][data-r="6m"]');return w===13&&b.$$('#v-dashboard .cols .col').length===6;});
+T('Job flow starts from the cars checked in',()=>{const b=app();const card=b.$$('#v-dashboard .card').find(c=>c.querySelector('h2')&&c.querySelector('h2').textContent==='Job flow');const n=b.db().orders.filter(o=>inWin(o.createdAt,win(30))).length;return !!card&&card.querySelector('.meter .fig').textContent.startsWith(n+' ·');});
+T('Declined work is counted, with what it was worth',()=>{const b=app();const db=b.db();const lost=db.orders.filter(o=>o.stage==='declined'&&inWin(o.createdAt,win(30)));const v=lost.reduce((a,o)=>a+net(o),0);const t=ana(b).textContent;return lost.length?t.includes(lost.length+' declined, worth $'+v.toLocaleString()):t.includes('None declined');});
+T('Busiest days accounts for every check-in',()=>{const b=app();const sum=b.$$('#v-dashboard .heat-cell b').reduce((a,e)=>a+Number(e.textContent),0);return b.$$('#v-dashboard .heat-cell').length===7&&sum===b.db().orders.filter(o=>inWin(o.createdAt,win(30))).length;});
+T('The owner sees where the money comes from, split into parts and labour',()=>{const b=app();const t=ana(b).textContent;return t.includes('Where the money comes from')&&t.includes('Parts')&&t.includes('Labour')&&t.includes('Team');});
+T('Customer cars due for service names the cars to call',()=>{const b=app();const t=ana(b).textContent;return t.includes('Customer cars due for service')&&b.$$('#v-dashboard [data-action="dash-book"]').length>0;});
+T('Book opens check-in for that customer and that car',()=>{const b=app();const btn=b.$('#v-dashboard [data-action="dash-book"]');const c=btn.dataset.id,v=btn.dataset.veh;b.click(btn);return b.modalOpen()&&b.F('customer').value===c&&b.F('vehicle').value===v;});
+T('An advisor gets the analysis, without revenue or profit',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');const t=ana(b).textContent;return !tile(b,'Revenue')&&!tile(b,'Gross profit')&&!t.includes('Where the money comes from')&&t.includes('Customer cars due for service')&&t.includes('Team');});
+T('A technician sees their own work only, and no money at all',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');const db=b.db();const me=db.staff.find(s=>s.username==='marcus.lee').id;const mine=paidIn(db,win(30),o=>o.technicianId===me||o.advisorId===me).length;const t=ana(b).textContent;
+  return t.includes('How my work is going')&&!t.includes('$')&&!t.includes('Team')&&!t.includes('Customer cars due')&&val(b,'My jobs finished')===String(mine);});
+T('Counting charts use whole-number ticks',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');return b.$$('#v-dashboard .cols-grid em').every(e=>/^\d+$/.test(e.textContent));});
+T('Gross profit on Reports is the shop\'s, so tax does not inflate it',()=>{const a=app();a.go('reports');const p1=a.kpi('Gross profit');const db=a.db();db.settings.money.taxRate=9;const b=app({[DBKEY]:JSON.stringify(db)});b.go('reports');return p1===b.kpi('Gross profit');});
+T('No script errors',()=>{const b=app();['7d','30d','90d','6m'].forEach(r=>b.click(`#v-dashboard [data-action="dash-range"][data-r="${r}"]`));const c=app(null,{anon:true});c.login('marcus.lee','tech123');c.click('#v-dashboard [data-action="dash-range"][data-r="90d"]');return b.errs.length===0&&c.errs.length===0;});
 }
 
 // ============ REPORT ============

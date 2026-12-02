@@ -11,15 +11,15 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Module | What you can do |
 |---|---|
 | Sign in | Each user has their own username and password, with a lockout after five failed attempts and a session that can be remembered or not |
-| Dashboard | Revenue and profit today, workshop pipeline, follow-ups due, low stock alerts, quick actions |
+| Dashboard | What needs doing now — revenue today, stalled jobs, the pipeline, follow-ups, low stock, quick actions — and **how the workshop is doing** over 7 days, 30 days, 90 days or 6 months: each headline figure against the period before with a trend line (revenue, profit, jobs, average job, check-ins, quote approval, check-in to paid, new customers), a revenue or jobs chart with its figures as a table, the job flow from check-in to paid, where the money comes from, the team, customer cars due for service with the ones to call first, customers new and returning, and the busiest days. Every role gets it, cut to what that role may see: a technician sees their own jobs and no money |
 | Orders | Check in vehicles, inspection, build and send quotes, a printable customer quotation, approve or decline, extra-work approval, payment, shared job notes |
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
 | Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history |
-| Customers | Customer profiles, multiple vehicles with a photo and body shape, service history, lifetime spend, follow-ups |
-| Car view | The customer's own car in 3D — its shape, paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (how much of each wear part's interval the car has used, by mileage and by time) and **Parts in stock** (what you keep for each area). Pick a part on the car, or in the list beside it, to see what is there; put anything due on the quote in one click; print a **health report** for the customer |
+| Customers | Customer profiles, multiple vehicles with a photo and paint colour, service history, lifetime spend, follow-ups raised by the app or added by hand (an insurance or road tax renewal, a promised call) |
+| Car view | The customer's own car in 3D — one model for every car, in its own paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (every maintenance item, most urgent first, with where it is on the car; pick one and that exact part lights up and the camera goes to it) and **Parts in stock** (what you keep for each area). Put anything due on the quote in one click; print a **health report** for the customer |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
 | Reports | Revenue over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
-| Settings | Five tabs — General (workshop name and details, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
+| Settings | Five tabs — General (workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
 
 ## Signing in
 
@@ -119,11 +119,14 @@ Full details: [docs/PROCESS.md](docs/PROCESS.md)
 2. Turn the car by dragging, and switch **X-ray** to see the engine, battery, suspension and
    exhaust. Click the brakes: the camera goes to them and the list shows the finding and
    what is on the quote for it.
-3. Open **Customers**, pick anyone with a Mazda CX-5, and click the car icon beside it. It is
-   drawn as an SUV, on **Service life**: each bar is the share of the shop's interval used
-   since that part was last done, worked out from the mileage at each visit.
+3. Open **Customers**, pick anyone, and click the car icon beside a car. It opens on
+   **Service life**: every maintenance item, most urgent first, each bar the share of the
+   shop's interval used since it was last done. Pick **Brake pads** and the calipers light up
+   at each wheel while the camera goes to the front one.
 4. Click **Car details** to take a photo of the car. The paint colour is picked from the
-   photo for you to check, and the body shape can be changed if the model name misled it.
+   photo for you to check.
+5. Back on the **Dashboard**, scroll to **How the workshop is doing** and switch between
+   7 days and 6 months. Sign in as Marcus (technician) to see the same page cut to his own jobs.
 
 ## Project structure
 
@@ -136,7 +139,7 @@ docs/
   ARCHITECTURE.md     Current demo design and production target
   SECURITY.md         Security review of the demo, with severities
   SUPABASE_PLAN.md    Migration plan: schema, RLS policies, auth, phases
-  TEST_REPORT.md      Results of the 730 automated checks
+  TEST_REPORT.md      Results of the 783 automated checks
 tests/
   suite.js            Automated end-to-end test suite
 package.json          Test script
@@ -149,7 +152,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 730 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 783 passed, 0 failed`.
 
 ## Making it your own
 

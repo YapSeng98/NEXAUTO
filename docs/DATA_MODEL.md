@@ -52,15 +52,14 @@ erDiagram
 | customer_id | FK → Customer | |
 | plate | string, unique | Stored in uppercase |
 | model | string | Make, model and year |
-| body | enum, optional | `sedan`, `hatch`, `suv`, `mpv`, `pickup`. Absent means it is worked out from `model`, and a sedan when the model names nothing known |
-| color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms. The demo's cars all come with one, so cars of the same body shape are told apart |
+| color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms. Every car is drawn as the same model, so the paint, plate and photo are what tell cars apart; a swatch colour is shown by name ("Red"), anything else as "Custom colour" |
 | photo | string, optional | A data URL, resized to 360px before saving |
 | service | map, optional | Keyed by service-schedule item: `{at, km, saved, by}` for work done before the car came here or elsewhere, or `{na:true}` for a part this car does not have (a timing chain, say) |
 
 ### Work order
 | Field | Type | Notes |
 |---|---|---|
-| id | string, PK | `WO-1048`, sequential from `nextWO` |
+| id | string, PK | The shop's prefix plus the next number: `WO-1048` by default. See `settings.numbering`. A number already used is skipped, so changing the prefix back never issues a duplicate |
 | customer_id | FK → Customer | |
 | vehicle_id | FK → Vehicle | |
 | advisor_id | FK → User | |
@@ -150,6 +149,7 @@ How often a wear part is due, for the car view's Service life. Lives in
 | id | string, PK | `sc1` |
 | name | string | Unique within the shop, case-insensitively |
 | zone | string | The area of the car it belongs to |
+| part | string | Which part of the 3D car it is (`oil`, `pads`, `tyres`, …, from `CAR_PARTS`), so picking the item lights that part and says where it is. `""` means somewhere in its area. An item saved before this field existed takes its default's part |
 | km | int | Due after this distance. 0 means distance does not count |
 | months | int | Due after this time. 0 means time does not count. At least one of the two is set |
 | check | boolean | Replaced on condition, not on a date: the interval is a usual life, and past it the car view says to check the part rather than calling it overdue |
@@ -206,7 +206,8 @@ and because of that, removing one is a plain delete here rather than the
 |---|---|---|
 | id | string, PK | |
 | customer_id | FK → Customer | |
-| type | enum | `service-due`, `inspection-finding`, `declined-quote`, `insurance`, `road-tax` |
+| type | enum | `service-due`, `inspection-finding`, `declined-quote` (raised by the app), `custom` (added by hand from the customer page: an insurance or road tax renewal, a promised call). The seed's `insurance` and `road-tax` rows are older hand-made ones |
+| by | FK → User, optional | Who added a `custom` follow-up |
 | text | string | |
 | due_at | datetime | |
 | source_order_id | FK → Work order, nullable | |
@@ -243,15 +244,15 @@ different workshop without edits:
 |---|---|---|
 | appName | string | Shown on sign-in, in the sidebar and in the browser tab |
 | color | string or null | Brand colour; every other shade is derived from it |
-| shop | `{address, phone, regNo}` | Printed on the quotation |
+| shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed on the quotation and health report. `quoteTerms` and `reportNote` fall back to `DEFAULT_PAPERWORK` until the shop writes its own; blank leaves them off |
+| numbering | `{order, po}`, optional | Prefixes for job and purchase-order numbers, up to 8 letters, digits, dashes or slashes. Falls back to `DEFAULT_NUMBERING` (`WO-`, `PO-`). The next numbers are `nextWO` and `nextPO` |
 | money | `{currency, taxLabel, taxRate}` | Falls back to `DEFAULT_MONEY` |
-| lists | `{inspection, payment, categories, adjustReasons, tiers}` | Each an ordered array of strings, each editable in Settings → Lists |
+| lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Each an ordered array of strings, each editable in Settings → Lists. `followUps` are the reasons offered when a follow-up is added by hand |
 | services | Service[] | The labour price list. An empty array is a real answer |
 | schedule | Schedule item[] | The service schedule. Falls back to `DEFAULT_SCHEDULE` when absent |
 | timings | object | All 19 numbers in Settings → Timing: follow-ups, stalled jobs, stock planning and cover, sign-in policy, discount cap, quote validity, service-life warning, old mileage, lapsed regulars. Any value left unset falls back to `DEFAULT_TIMINGS` |
 | perms | `{role: {flag: boolean}}` | Overrides on the shipped permission table. Only non-owner roles are stored; the owner row is forced on in code |
-| areaMatch | `[area, pattern][]`, optional | Which words file a checklist point, part or service under an area of the car. Replaces `DEFAULT_AREA_MATCH` when set, so a shop can use its own language. No editing screen yet |
-| bodyMatch | `[shape, pattern][]`, optional | Which model names mean which body shape. Replaces `DEFAULT_BODY_MATCH` when set |
+| areaWords | `[area, word[]][]`, optional | Which words and phrases file a checklist point, part or service under an area of the car, edited in Settings → Lists → Areas of the car. Plain words, not patterns: each matches whole, plural or not, in any language (words in a script without spaces, such as Chinese, match anywhere). When several areas match, the longest word wins, so "brake light" is a lamp and "check engine light" the engine; on a tie the area listed first wins. Falls back to `DEFAULT_AREA_WORDS` |
 
 Nothing a company might want different is fixed in code; the `DEFAULT_*`
 constants are only the starting values. In Supabase they become the
@@ -286,10 +287,12 @@ code runs a different shop by changing only this object.
 |---|---|---|
 | appName | string | Sign-in page, sidebar, browser tab and every document |
 | color | string | Brand colour; everything else is derived from it |
-| shop | `{address, phone, regNo}` | Printed under the name on quotations and job sheets. A blank field is left off rather than printed empty |
+| shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed under the name on quotations and job sheets; the terms close the quotation (its validity line is always added), the note closes the health report. A blank field is left off rather than printed empty |
+| numbering | `{order, po}` | Prefixes for new job and PO numbers |
+| areaWords | `[area, word[]][]` | The words that put things in each area of the car view |
 | money | `{currency, taxLabel, taxRate}` | `taxRate` is a percentage and defaults to **0**, which removes the tax line entirely |
 | services | `[{id, name, price, cost}]` | The labour price list. An **empty array is a real answer** — unlike the other lists it does not fall back to the defaults, because a shop is allowed to sell no fixed services |
-| lists | `{inspection, payment, categories, adjustReasons, tiers}` | Falls back to the defaults when empty |
+| lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Falls back to the defaults when empty |
 | timings | numbers | Includes `discountCap` (percent an advisor may give) and `quoteValidDays` |
 | perms | `{role: {flag: bool}}` | Merged over `BASE_PERMS`; the owner row is forced on |
 

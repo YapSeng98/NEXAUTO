@@ -69,13 +69,16 @@ It needs rate limiting and, while sign-up is not public, an invite token.
 
 **Numbers are per company.** WO-1001 exists once in each company. Numbers come
 from a `counters` row per company and kind, taken inside the RPC that creates
-the record, so two tablets never hand out the same number:
+the record, so two tablets never hand out the same number. The prefix is the
+company's own (Settings → General → Numbering), and the owner can move the next
+number on; a number already used is skipped, as the demo's `nextNumber()` does:
 
 ```sql
 create table counters (
   shop_id uuid not null references shops(id) on delete cascade,
   kind    text not null check (kind in ('order','po','invoice')),
-  next    integer not null,
+  prefix  text not null default '' check (prefix ~ '^[A-Za-z0-9/-]{0,8}$'),
+  next    integer not null check (next >= 1),
   primary key (shop_id, kind)
 );
 
@@ -112,14 +115,15 @@ create table shop_settings (
   address     text not null default '',
   phone       text not null default '',
   reg_no      text not null default '',
+  quote_terms text,             -- null: the platform default; '' leaves it off the quotation
+  report_note text,             -- likewise for the health report
   currency    text not null,
   tax_label   text not null,
   tax_rate    numeric(5,2) not null default 0 check (tax_rate >= 0),
   perms       jsonb not null,   -- the role matrix; policies read it (section 6)
-  lists       jsonb not null,   -- checklist, payment methods, categories, adjust reasons, tiers
+  lists       jsonb not null,   -- checklist, payment methods, categories, adjust reasons, tiers, follow-up reasons
   timings     jsonb not null,   -- every number in Settings → Timing
-  area_match  jsonb not null,   -- which words put a line in which area of the car
-  body_match  jsonb not null    -- which model names mean which body shape
+  area_words  jsonb not null    -- [area, [word, …]] per area of the car, in the company's own language
 );
 
 -- one row per staff member; id matches auth.users.id
@@ -150,6 +154,7 @@ create table service_schedule (   -- how often each wear part is due
   name         text not null,
   zone         text not null check (zone in ('engine','brakes','tyres','battery','lights',
                  'suspension','cooling','glass','cabin','underbody')),
+  car_part     text,            -- a CAR_PARTS id the 3D car can light; '' somewhere in the zone; null: the default's
   every_km     integer not null default 0 check (every_km >= 0),
   every_months integer not null default 0 check (every_months >= 0),
   on_condition boolean not null default false,  -- replaced when worn; the interval is a usual life
@@ -187,7 +192,6 @@ create table vehicles (
   customer_id uuid not null references customers(id) on delete cascade,
   plate       text not null,
   model       text not null,
-  body        text check (body in ('sedan','hatch','suv','mpv','pickup')),  -- null: worked out from model
   color       text check (color ~ '^#[0-9A-Fa-f]{6}$'),
   photo_path  text,               -- in Storage, section 10
   unique (shop_id, plate)
@@ -358,7 +362,8 @@ create table follow_ups (
   id              uuid primary key default gen_random_uuid(),
   shop_id         uuid not null references shops(id),
   customer_id     uuid not null references customers(id) on delete cascade,
-  kind            text not null check (kind in ('service-due','inspection-finding','declined-quote','insurance','road-tax')),
+  kind            text not null check (kind in ('service-due','inspection-finding','declined-quote','custom','insurance','road-tax')),
+  created_by      uuid references profiles(id),   -- who added a custom one
   text            text not null,
   due_at          timestamptz not null,
   source_order_id uuid references orders(id),
@@ -422,15 +427,17 @@ is not on it, it is not meant to vary between companies.
 | Value | In the demo | In Supabase | Changed by |
 |---|---|---|---|
 | Name, address, phone, registration number, brand colour | `settings.appName`, `.shop`, `.color` | `shop_settings` | Owner (colour: owner or manager) |
+| Quotation terms and the health report's note | `settings.shop.quoteTerms`, `.reportNote` over `DEFAULT_PAPERWORK` | `shop_settings.quote_terms`, `.report_note` | Owner |
 | Currency, tax label and rate | `settings.money` | `shop_settings` | Owner, manager |
 | What each role may do | `settings.perms` over `BASE_PERMS` | `shop_settings.perms` — and policies read it | Owner |
-| Checklist, payment methods, part categories, adjust reasons, customer tiers | `settings.lists` | `shop_settings.lists` | Owner, manager |
+| Checklist, payment methods, part categories, adjust reasons, customer tiers, follow-up reasons | `settings.lists` | `shop_settings.lists` | Owner, manager |
 | Labour prices | `settings.services` | `services` | Owner, manager |
 | Service schedule | `settings.schedule` | `service_schedule` + links | Owner, manager |
 | Every number in Settings → Timing (19 of them: follow-ups, stalled jobs, stock planning, sign-in policy, discount cap, quote validity, service-life warning, old mileage, lapsed regulars, stock cover) | `settings.timings` over `DEFAULT_TIMINGS` | `shop_settings.timings` | Owner, manager; sign-in policy owner |
-| Words that put a line in an area of the car; model names that mean a body shape | `settings.areaMatch`, `.bodyMatch` over `DEFAULT_AREA_MATCH`, `DEFAULT_BODY_MATCH` | `shop_settings.area_match`, `.body_match` | Owner, manager (no editing screen yet) |
+| Words that put a line in an area of the car | `settings.areaWords` over `DEFAULT_AREA_WORDS` | `shop_settings.area_words` | Owner, manager (Settings → Lists → Areas of the car) |
+| Which part of the car a schedule item is | `schedule[].part` | `service_schedule.car_part` | Owner, manager |
 | Staff | `DB.staff` | `profiles` | Owner |
-| Job, PO and invoice numbers | `DB.nextWO`, `DB.nextPO` | `counters` | Nobody; the RPCs take them |
+| Job and PO number prefixes, and the next number | `settings.numbering` over `DEFAULT_NUMBERING`; `DB.nextWO`, `DB.nextPO` | `counters.prefix`, `.next` | Owner (the RPCs take each number) |
 | The starting values for all of the above | the `DEFAULT_*` constants in `index.html` | `platform_defaults`, copied by `create_shop` | The platform |
 
 **What stays in code, on purpose:**
@@ -439,8 +446,10 @@ is not on it, it is not meant to vary between companies.
   enforces the same machine;
 - the four role names — the matrix of what each may do is data; the roles are
   the schema;
-- the ten areas of the car and the five body shapes — each is a part of the 3D
-  model that has to be drawn;
+- the ten areas of the car and the parts the 3D car draws (`CAR_PARTS`), with
+  where each sits — each is a piece of the one model that has to be drawn.
+  Which part a schedule item is, and which words land in which area, are the
+  company's;
 - the arithmetic of money and stock;
 - library versions and integrity hashes;
 - the AI model name, which moves into the Edge Function's configuration.
@@ -554,6 +563,15 @@ be used to escape RLS or cross into another company. The same pattern covers
 signed-in user is the same database role. **C. Security-definer RPCs** returning
 role-shaped JSON are for the aggregates — dashboard revenue, margin, reports —
 where the answer itself is the secret. Use A for tables and C for those figures.
+
+The dashboard's analysis is one such RPC, `dashboard_stats(p_from, p_to)`,
+returning the figures `analysisHTML()` works out in the demo for the period and
+the one before: paid jobs, check-ins, quote approval, check-in to paid, new
+customers, the job flow, check-ins by weekday, and — only when `auth.can('revenue')`
+— revenue, profit, the parts and labour split and the top earners. Without
+`all` it counts only the caller's own jobs, exactly as the demo does. Customer
+cars due for service is the service-life calculation run over every vehicle,
+so it belongs in a nightly materialised view rather than on each page load.
 
 ---
 
@@ -734,7 +752,7 @@ column of section 9 — that sends its RPC or insert, then updates `DB` from wha
 the server returns. Two rules make this easy to switch:
 
 1. **Commands first, backend second.** Route every write through a command while
-   the app still saves to browser storage. Nothing visible changes and the 730
+   the app still saves to browser storage. Nothing visible changes and the 783
    browser tests prove it. Then each command's body is swapped for its RPC, one
    at a time, behind a flag.
 2. **The server decides, the client hints.** The `can()` checks in the app stay
@@ -790,7 +808,7 @@ the demo keeps working on GitHub Pages throughout.
 - the stage machine and its gates;
 - the service-life rules in [PROCESS.md](PROCESS.md) §3c, which read the same
   records from tables instead of the blob;
-- the test suite's *intent*. The 730 browser tests become the UI contract; add a
+- the test suite's *intent*. The 783 browser tests become the UI contract; add a
   parallel SQL-level suite that asserts the same rules against the database with
   each role's token, and an isolation suite across companies. **A rule tested
   only in the browser is not tested.**

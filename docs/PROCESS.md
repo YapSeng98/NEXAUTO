@@ -63,6 +63,13 @@ technician gets the same document as a **job sheet**: the findings, the work and
 the quantities, with the money columns left out of the document rather than
 hidden inside it. It prints to one page.
 
+The terms at its foot are the shop's own wording (Settings → General → Workshop
+details); the line saying how long the quotation is valid is always added from
+the quote-validity setting. The health report closes with the shop's own note
+the same way. Job and purchase-order numbers use the shop's prefix and next
+number (Settings → General → Numbering, owner only); a number already issued is
+skipped rather than reused.
+
 ### Shared job notes
 
 Every job carries a note thread that everyone working it can read and write,
@@ -209,9 +216,23 @@ maker's schedule for a given engine has the final word.
 | A part the car does not have? | **Not on this car** takes the item out of that car's reckoning, and can be undone |
 | What about the job in the workshop now? | Its lines are flagged **On this job's quote**, and count once the work is done |
 
-Each area of the car takes its worst item: overdue, then due soon, then no
-record, then fine. "No record" outranks fine on purpose: a part nobody can vouch
-for is worth a question. An area with nothing scheduled says so.
+**The list is the items themselves**, most urgent first: overdue, then due soon,
+then no record, then fine, then anything marked not on this car; within each,
+the most used first. Each row says where the part is in a few words ("Under the
+bonnet", "At each wheel"). Picking an item opens it with the full sentence —
+"At each wheel, inside the caliper that squeezes the disc" — and the 3D car
+lights that exact part in red, amber or a plain selection blue, dims everything
+else in x-ray, and turns the camera to it (to the front wheel on the near side
+for a part at every wheel). The arrows step through the list in the same order;
+tapping a part on the car opens its item.
+
+Which part an item is belongs to the shop: **Where on the car** in its schedule
+entry offers every part the model draws, grouped by area, or "elsewhere in" an
+area when no single part fits.
+
+The pins on the car still sum up each area by its worst item, and tapping one
+shows everything in that area. "No record" outranks fine on purpose: a part
+nobody can vouch for is worth a question. An area with nothing scheduled says so.
 
 From the car view, anything due goes on the job in the workshop with **Add to
 quote**, which opens the usual form with the linked service or part already
@@ -248,8 +269,42 @@ that does it adds the item and links its own service.
 | `service-due` | An order is paid (next service at mileage + a configured distance) | Configurable, 180 days by default |
 | `inspection-finding` | An order is paid with an Attention item, or a Problem that wasn't quoted | Configurable, 30 days by default |
 | `declined-quote` | A quote is declined | Configurable, 14 days by default |
-| `insurance`, `road-tax` | Entered or imported | As set |
+| `custom` | Added by hand: **+ Follow-up** on the customer's page, by anyone who can edit | The date picked, today or later |
+| `insurance`, `road-tax` | Older hand-made rows in the demo data | As set |
 
 - When a new `service-due` is created, older open `service-due` follow-ups for the same customer are closed, so there are no duplicates.
 - Follow-ups are sorted by due date, and overdue ones are shown in red.
 - **Book** opens check-in for that customer and closes the follow-up once the check-in succeeds.
+- A hand-made follow-up offers the shop's own reasons (Settings → Lists → Follow-up reasons) and takes any other wording typed in.
+
+## 5. The dashboard's analysis
+
+Below what needs doing now, the dashboard shows how the workshop is doing over
+7 days, 30 days, 90 days or 6 months. Every figure is worked out from the jobs
+on each view; nothing is stored.
+
+| Figure | How it is worked out |
+|---|---|
+| Revenue, gross profit, margin | Jobs paid in the period, money owed excluded until it arrives. Profit and margin are before tax |
+| Jobs finished and paid | The same jobs, counted |
+| Average job | Revenue ÷ jobs, to the whole currency unit |
+| Cars checked in | Jobs created in the period |
+| Quotes approved | Of the jobs checked in whose customer has decided, the share approved |
+| Check-in to paid | Average time from check-in to payment for the jobs paid |
+| New customers | Customers whose first visit ever falls in the period |
+| Job flow | The cars checked in, and how many reached quoted, approved, work finished and paid; declined ones counted with what they were worth |
+| Where the money comes from | Parts against labour, and the six biggest earners (labour by service, parts by category), at line prices before discount |
+| Team | Each technician's paid jobs, open jobs and check-in-to-paid time |
+| Customer cars due for service | Every customer's car run through Service life. Only overdue and due-soon items count — a car with no record is not a sale you can be sure of. Cars already in the workshop are left off the call list |
+| Busiest days | Check-ins in the period by weekday |
+
+Each headline figure sits beside the same figure for the period just before,
+of equal length. When the records do not reach back that far — a shop in its
+first months — it says there is nothing to compare rather than showing a rise of
+hundreds of percent. A rate is compared in percentage points; for check-in to
+paid, less is better.
+
+What each role sees: the owner and manager everything; an advisor the same
+without revenue, profit, the money split or the average job; a technician only
+the jobs they are on, with no money anywhere, no team and no customer list.
+

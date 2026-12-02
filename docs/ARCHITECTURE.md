@@ -54,24 +54,25 @@ see the same data. The backend that fixes that is in
 
 | Section | Contents |
 |---|---|
-| Constants | `STAGES`, `BASE_PERMS`, `PERM_DEFS`, `DEFAULT_LISTS`, `LIST_DEFS`, `DEFAULT_TIMINGS`, `DEFAULT_SERVICES`, `DEFAULT_SCHEDULE`, `DEFAULT_MONEY`, `THEMES`, `NAV`, `ICON` |
+| Constants | `STAGES`, `BASE_PERMS`, `PERM_DEFS`, `DEFAULT_LISTS`, `LIST_DEFS`, `DEFAULT_TIMINGS`, `DEFAULT_SERVICES`, `DEFAULT_SCHEDULE`, `DEFAULT_AREA_WORDS`, `DEFAULT_PAPERWORK`, `DEFAULT_NUMBERING`, `DEFAULT_MONEY`, `THEMES`, `NAV`, `ICON` |
 | Credentials | `digest()`, `setPassword()`, `checkPassword()` — demo-grade, see SECURITY.md H1 |
 | `seed()` / `buildHistory()` | Demo data, including six months of deterministic history |
 | Storage | `save()`, versioned load, `KEY` / `DB.v` |
 | Session | `readSession()`, `writeSession()`, lockout counters |
 | First run | `blankShop()`, `modalSetupShop()` — a workshop that is not the demo, created from the sign-in page |
-| Settings | `listOf()`, `timing()`, `appName()`, `checklist()`, `perms()`, `services()`, `moneyCfg()`, `taxRate()`, `shopField()` — every shop-configurable value, including the role matrix and the labour price list |
+| Settings | `listOf()`, `timing()`, `appName()`, `checklist()`, `perms()`, `services()`, `moneyCfg()`, `taxRate()`, `shopField()`, `paperText()`, `numPrefix()`, `nextNumber()`, `areaWords()` — every shop-configurable value, including the role matrix and the labour price list |
 | Helpers | `can()`, `me()`, `isMine()`, `totals()`, `avail()`, `reserve()`, `move()`, `log()`, `answersFinding()`, `isSettled()`, `owedOrders()` |
 | Insights engine | `jobStatus()`, `attentionList()`, `owedCardHTML()`, `reorderPlan()`, `customerStats()` |
+| Dashboard analysis | `analysisHTML()` builds it for the period in `state.dashRange`: `dashBuckets()`, `dashStats()` (one pass per window over the jobs this person may see, from `dashPool()`), `dashDelta()` against the period before, `sparkHTML()`, `columnsHTML()`, `meterRow()`, and the cards `trendCardHTML`, `flowCardHTML`, `mixCardHTML`, `teamCardHTML`, `dueCardHTML` (via `fleetDue()`, service life over every car), `customersCardHTML`, `busyCardHTML`. Plain HTML and SVG, no chart library, so it renders in the test browser too |
 | Views | `renderDashboard`, `renderOrders`, `renderInventory`, `renderCustomers`, `renderReports`, `renderInsights`, `renderSettings` |
 | Order panel | `renderOrderPanel`, `orderOverview`, `orderInspection`, `orderItems`, `orderNotes`, `orderActions` |
 | Quote document | `quoteDocHTML()`, `previewQuote()`, `openDoc()` — priced for advisors, a job sheet for technicians |
 | AI panel | `aiContext()`, `askClaude()` — off unless the visitor supplies a key |
-| Car view: logic | `zoneOfText()`, `partZone()`, `lineZone()` — which area of the car a checklist point, part or quote line belongs to; `bodyOf()`; `serviceLife()`; `carContext()` — which car is on the stage; `carReading()` |
-| Car view: page | `renderCar()`, `carListHTML()`, `carDetailHTML()`, `lifeItemHTML()`, `lifeQuoteable()`, `healthReportHTML()`, `modalVehicle()`, `photoColor()`, `modalLifeRecord()` |
-| Car view: 3D | `car3Load()` fetches three.js; `car3Build()` makes the car from `CAR_BODIES`, lofting the body and glasshouse; `lamp()` lays each lamp on the bodywork by casting rays round its corner; `car3Grille()` draws the grille mesh; `car3Sync()` paints it from the reading; `car3Frame()` draws only while something moves |
+| Car view: logic | `zoneOfText()` (the shop's area words, longest match wins, via `areaMatchers()`), `partZone()`, `lineZone()` — which area of the car a checklist point, part or quote line belongs to; `CAR_PARTS`, `partOf()` — which part of the model a schedule item is; `serviceLife(v, lite)`; `lifeOrder()` — most urgent first; `carContext()` — which car is on the stage; `carReading()` |
+| Car view: page | `renderCar()`, `carListHTML()`, `carDetailHTML()` (an area), `carItemHTML()` (one schedule item), `lifeRowHTML()`, `lifeItemHTML()`, `lifeQuoteable()`, `healthReportHTML()`, `modalVehicle()`, `photoColor()`, `modalLifeRecord()` |
+| Car view: 3D | `car3Load()` fetches three.js; `car3Build()` makes the one car model from `CAR_BODIES.sedan`, lofting the body and glasshouse and tagging each maintainable part's meshes (`tag()`); `car3PartMeshes()` and `car3PartSpot()` find a part and where to look at it; `lamp()` lays each lamp on the bodywork by casting rays round its corner; `car3Grille()` draws the grille mesh; `car3Sync()` paints it from the reading, and for a picked item swaps that part onto lit copies of its materials; `lifeItemAt()` turns a tap on a part into its item; `car3Frame()` draws only while something moves |
 | Actions | `doStartInsp`, `doFinishInsp`, `doSendQuote`, `doApprove`, `doApproveExtra`, `doDecline`, `doWorkDone` |
-| Modals | Check-in, edit job, customer, vehicle, part, labor, price item, payment, stock adjust, PO, supplier, service, shop details, money rules, user, list item, timings, app name, API key |
+| Modals | Check-in, edit job, customer, vehicle, part, labor, price item, payment, stock adjust, PO, supplier, service, shop details (with the paperwork wording), numbering, area words, follow-up, money rules, user, list item, timings, app name, API key |
 | Events | Click, change, input and keydown delegation |
 
 ### Storage layout

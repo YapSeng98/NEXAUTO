@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 730 of 730 checks passed.**
+**Result: 783 of 783 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -58,9 +58,58 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Car view | 28 | 28 |
 | Service life | 32 | 32 |
 | The customer's car | 16 | 16 |
-| Shop settings, not fixed values | 10 | 10 |
+| Shop settings, not fixed values | 12 | 12 |
 | Researched defaults and logic fixes | 23 | 23 |
 | Each car in its own colour | 4 | 4 |
+| Service life, item by item | 13 | 13 |
+| The shop's own wording, numbers and follow-ups | 16 | 16 |
+| Dashboard analysis | 22 | 22 |
+
+## Data the shop decides, service life by part, and a dashboard that analyses (v0.29.0)
+
+53 new checks; 783 in all. The rule behind this release: anything a workshop
+would decide for itself is its data, edited in Settings, with the old value as
+the default.
+
+- **One car model for every car.** Body shapes are gone, along with the guess
+  from the model name. A car is told apart by its paint (named, "Red"), plate
+  and photo. A shape saved by an older version is dropped when the car is next
+  saved.
+- **Service life lists the items themselves**, most urgent first, each saying
+  where it is on the car. Picking one lights that exact part — the calipers for
+  brake pads, the sump, filter and filler cap for oil — and turns the camera to
+  it; tapping a part on the car opens its item. Which part an item is, is the
+  shop's choice in its schedule entry.
+- **The words for each area of the car** are plain word lists in Settings →
+  Lists, in any language, instead of regular expressions in code. The longest
+  matching phrase wins, so "brake light" is a lamp.
+- **Numbering** (prefix and next number for jobs and purchase orders), **the
+  quotation's terms** and **the health report's note** are the owner's to set.
+  A number already used is skipped, never issued twice.
+- **Follow-ups can be added by hand** from the customer's page, from the shop's
+  own list of reasons or in any words.
+- **Money shows cents when there are cents**, such as a total with tax; whole
+  amounts stay whole.
+- **The dashboard analyses**: for 7 days, 30 days, 90 days or 6 months, each
+  headline figure against the period before with a trend line, a chart with its
+  figures as a table, the job flow, where the money comes from, the team,
+  customer cars due for service with the ones to call first, new and returning
+  customers, and the busiest days. Every role gets it, cut to what that role may
+  see. The checks recompute each figure from the saved jobs and compare.
+
+### What the checks caught
+
+- The 6-month comparison ran into the time before the records began and showed
+  revenue up 707%. The period before now only counts when the records reach
+  back that far; otherwise the figure says there is nothing to compare.
+- Gross profit on Reports was revenue less cost, so with tax switched on the
+  tax counted as profit. It is now the jobs' profit, before tax, as on the
+  dashboard.
+- A blank note left an empty ruled box at the foot of the health report.
+- Count charts drew a 2.5 tick; they now use whole numbers.
+- In the 3D view, a neutral highlight turned a tyre white and the camera framed
+  a single caliper too tightly; picked parts now take red, amber or selection
+  blue, at the area's own framing a little wider.
 
 ## Researched defaults, logic that holds, and a car that looks like one (v0.28.0)
 
