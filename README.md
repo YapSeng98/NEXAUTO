@@ -244,3 +244,5 @@ Everything in that list is fixed by moving the data and the rules to a server.
 4. Billing: invoice numbers, GST, deposits, partial payments, PDF invoices
 5. Customer quote approval link over WhatsApp or SMS
 6. Inspection photos, and automatic follow-up reminders
+
+
