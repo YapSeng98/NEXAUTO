@@ -38,6 +38,7 @@ owner can change every row but their own under **Settings → Roles**.
 | `staff` | Add, edit and deactivate users | ✓ | – | – | – |
 | `all` | See every order and customer | ✓ | ✓ | ✓ | – |
 | `edit` | Price lines, discounts, send quotes | ✓ | ✓ | ✓ | – |
+| `discount` | Discount beyond the shop's cap | ✓ | ✓ | – | – |
 | `approve` | Record the customer's answer on a sent quote | ✓ | ✓ | ✓ | – |
 | `checkin` | Check a vehicle in and link it to a customer | ✓ | ✓ | ✓ | ✓ |
 | `config` | Edit the shop's lists and timings in Settings | ✓ | ✓ | – | – |
@@ -53,7 +54,9 @@ owner can change every row but their own under **Settings → Roles**.
 - **Technicians can add to a quote but never price it.** A part they pick up carries the price list's price and cost without showing either. Work they describe is saved unpriced and flagged, an advisor sets the price, and the quote cannot be sent while anything is still unpriced. They can delete only their own unapproved lines.
 - **The quotation document opens for everyone on the job**, but a technician gets it as a job sheet: the findings, the work and the quantities, with the price columns and totals left out of the document rather than hidden in it.
 - **Job notes are shared with everyone on the job.** Any role that can open an order can read the thread and add to it, including technicians. Notes are not price data and are never hidden by role. The thread becomes read-only once the job is completed or declined.
-- **Advisors** can give a discount of up to 10% of the subtotal. A larger discount is capped with a message to ask a manager.
+- **A discount stops at the shop's cap** (10% of the subtotal unless changed) for any role without `discount`. That is its own permission: it used to ride on seeing cost prices, so giving advisors cost visibility silently removed their cap.
+- **Approving extra work is recording the customer's answer**, so it needs `approve`, the same as approving the quote.
+- **A line nobody has priced cannot be approved or paid for.** Extra work a technician describes during service has to be priced before the customer can agree to it, and a job with an unpriced line cannot be paid.
 - **Advisors** can count stock but cannot change cost or selling prices. A forced price change is ignored on save.
 - **Users are never deleted, only deactivated**, so their name stays on past jobs, payments and stock history.
 

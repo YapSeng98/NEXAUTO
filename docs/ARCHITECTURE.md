@@ -68,8 +68,8 @@ see the same data. The backend that fixes that is in
 | Quote document | `quoteDocHTML()`, `previewQuote()`, `openDoc()` — priced for advisors, a job sheet for technicians |
 | AI panel | `aiContext()`, `askClaude()` — off unless the visitor supplies a key |
 | Car view: logic | `zoneOfText()`, `partZone()`, `lineZone()` — which area of the car a checklist point, part or quote line belongs to; `bodyOf()`; `serviceLife()`; `carContext()` — which car is on the stage; `carReading()` |
-| Car view: page | `renderCar()`, `carListHTML()`, `carDetailHTML()`, `modalVehicle()`, `photoColor()`, `modalLifeRecord()` |
-| Car view: 3D | `car3Load()` fetches three.js; `car3Build()` makes the car from `CAR_BODIES`, lofting the body and glasshouse; `car3Sync()` paints it from the reading; `car3Frame()` draws only while something moves |
+| Car view: page | `renderCar()`, `carListHTML()`, `carDetailHTML()`, `lifeItemHTML()`, `lifeQuoteable()`, `healthReportHTML()`, `modalVehicle()`, `photoColor()`, `modalLifeRecord()` |
+| Car view: 3D | `car3Load()` fetches three.js; `car3Build()` makes the car from `CAR_BODIES`, lofting the body and glasshouse; `lamp()` lays each lamp on the bodywork by casting rays round its corner; `car3Grille()` draws the grille mesh; `car3Sync()` paints it from the reading; `car3Frame()` draws only while something moves |
 | Actions | `doStartInsp`, `doFinishInsp`, `doSendQuote`, `doApprove`, `doApproveExtra`, `doDecline`, `doWorkDone` |
 | Modals | Check-in, edit job, customer, vehicle, part, labor, price item, payment, stock adjust, PO, supplier, service, shop details, money rules, user, list item, timings, app name, API key |
 | Events | Click, change, input and keydown delegation |
@@ -151,7 +151,9 @@ flowchart TD
    the shape to copy.
 2. **Transactional stock reservation.** Wrap approval in a database transaction
    with row locks on parts.
-3. **Data model changes.** A separate Vehicle table, `shop_id`, and Invoice with
+3. **Data model changes.** Many companies, each separate — see
+   [SUPABASE_PLAN.md](SUPABASE_PLAN.md) §0 for the decisions and §3 for every
+   table. A separate Vehicle table, `shop_id` everywhere, and Invoice with
    multiple payments — the `settled` flag on a single payment is the demo-sized
    version of accounts receivable, and a real one needs part-payments and an
    allocation table.

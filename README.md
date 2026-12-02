@@ -16,10 +16,10 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
 | Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history |
 | Customers | Customer profiles, multiple vehicles with a photo and body shape, service history, lifetime spend, follow-ups |
-| Car view | The customer's own car in 3D — its shape, paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (how much of each wear part's interval the car has used, by mileage and by time) and **Parts in stock** (what you keep for each area). Pick a part on the car, or in the list beside it, to see what is there |
+| Car view | The customer's own car in 3D — its shape, paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (how much of each wear part's interval the car has used, by mileage and by time) and **Parts in stock** (what you keep for each area). Pick a part on the car, or in the list beside it, to see what is there; put anything due on the quote in one click; print a **health report** for the customer |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
 | Reports | Revenue over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
-| Settings | Five tabs — General (workshop name and details, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers), Timing (follow-ups, stalled-job thresholds, stock planning, when a part turns amber on the car view) |
+| Settings | Five tabs — General (workshop name and details, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
 
 ## Signing in
 
@@ -62,7 +62,7 @@ in**. Five wrong passwords lock that username for a minute.
 | Inspection, mark work done | ✓ | ✓ | ✓ | ✓ |
 | Read and write job notes | ✓ | ✓ | ✓ | ✓ |
 | Reassign job, edit mileage and complaint | ✓ | ✓ | ✓ | ✓ |
-| Discount | Any | Any | Up to 10% | – |
+| Discount beyond the shop's cap (10% by default) | ✓ | ✓ | – | – |
 | Take payment | ✓ | ✓ | ✓ | – |
 | Purchase orders, receive stock | ✓ | ✓ | ✓ | – |
 | Add parts, change prices | ✓ | ✓ | – | – |
@@ -136,7 +136,7 @@ docs/
   ARCHITECTURE.md     Current demo design and production target
   SECURITY.md         Security review of the demo, with severities
   SUPABASE_PLAN.md    Migration plan: schema, RLS policies, auth, phases
-  TEST_REPORT.md      Results of the 693 automated checks
+  TEST_REPORT.md      Results of the 730 automated checks
 tests/
   suite.js            Automated end-to-end test suite
 package.json          Test script
@@ -149,7 +149,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 693 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 730 passed, 0 failed`.
 
 ## Making it your own
 
@@ -225,8 +225,8 @@ Everything in that list is fixed by moving the data and the rules to a server.
 
 ## Roadmap
 
-1. **Phase 0, now:** SRI hashes on CDN scripts, a CSP, and a build flag for the demo credentials
-2. Supabase backend: schema, Row Level Security per role, real auth ([plan](docs/SUPABASE_PLAN.md))
+1. **Phase 0, now:** SRI hashes on CDN scripts (done), every company-specific value in settings (done), a CSP, the demo credentials shown for the demo company only, and every write routed through one data layer
+2. Supabase backend for many companies, each separate with its own staff, settings and data: schema, Row Level Security from each company's own permission matrix, real auth ([plan](docs/SUPABASE_PLAN.md))
 3. Atomic stock and payment operations, plus an append-only audit log
 4. Billing: invoice numbers, GST, deposits, partial payments, PDF invoices
 5. Customer quote approval link over WhatsApp or SMS

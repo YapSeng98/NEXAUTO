@@ -53,7 +53,7 @@ erDiagram
 | plate | string, unique | Stored in uppercase |
 | model | string | Make, model and year |
 | body | enum, optional | `sedan`, `hatch`, `suv`, `mpv`, `pickup`. Absent means it is worked out from `model`, and a sedan when the model names nothing known |
-| color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms |
+| color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms. The demo's cars all come with one, so cars of the same body shape are told apart |
 | photo | string, optional | A data URL, resized to 360px before saving |
 | service | map, optional | Keyed by service-schedule item: `{at, km, saved, by}` for work done before the car came here or elsewhere, or `{na:true}` for a part this car does not have (a timing chain, say) |
 
@@ -152,6 +152,7 @@ How often a wear part is due, for the car view's Service life. Lives in
 | zone | string | The area of the car it belongs to |
 | km | int | Due after this distance. 0 means distance does not count |
 | months | int | Due after this time. 0 means time does not count. At least one of the two is set |
+| check | boolean | Replaced on condition, not on a date: the interval is a usual life, and past it the car view says to check the part rather than calling it overdue |
 | parts | SKU[] | A job with one of these parts on it counts as doing the item |
 | services | Service id[] | Likewise for labour from the price list. A service removed from the price list stays linked, so past jobs that used it still count |
 
@@ -242,9 +243,20 @@ different workshop without edits:
 |---|---|---|
 | appName | string | Shown on sign-in, in the sidebar and in the browser tab |
 | color | string or null | Brand colour; every other shade is derived from it |
+| shop | `{address, phone, regNo}` | Printed on the quotation |
+| money | `{currency, taxLabel, taxRate}` | Falls back to `DEFAULT_MONEY` |
 | lists | `{inspection, payment, categories, adjustReasons, tiers}` | Each an ordered array of strings, each editable in Settings → Lists |
-| timings | object | Follow-up intervals, stalled-job thresholds, reorder window, sign-in policy. Any value left unset falls back to `DEFAULT_TIMINGS` |
+| services | Service[] | The labour price list. An empty array is a real answer |
+| schedule | Schedule item[] | The service schedule. Falls back to `DEFAULT_SCHEDULE` when absent |
+| timings | object | All 19 numbers in Settings → Timing: follow-ups, stalled jobs, stock planning and cover, sign-in policy, discount cap, quote validity, service-life warning, old mileage, lapsed regulars. Any value left unset falls back to `DEFAULT_TIMINGS` |
 | perms | `{role: {flag: boolean}}` | Overrides on the shipped permission table. Only non-owner roles are stored; the owner row is forced on in code |
+| areaMatch | `[area, pattern][]`, optional | Which words file a checklist point, part or service under an area of the car. Replaces `DEFAULT_AREA_MATCH` when set, so a shop can use its own language. No editing screen yet |
+| bodyMatch | `[shape, pattern][]`, optional | Which model names mean which body shape. Replaces `DEFAULT_BODY_MATCH` when set |
+
+Nothing a company might want different is fixed in code; the `DEFAULT_*`
+constants are only the starting values. In Supabase they become the
+`platform_defaults` table, copied into each new company's settings — see
+[SUPABASE_PLAN.md](SUPABASE_PLAN.md) §4.
 
 ## Storage (demo)
 
@@ -256,10 +268,13 @@ returning visitors silently keep the old shape.
 
 ## Production changes
 
-- Move `Vehicle` to its own table with an ownership history, so a car can change owner.
-- Add `shop_id` to every table for multi-branch use.
-- Add `Invoice` (number, tax, status) and allow several `Payment` rows per order, for deposits and partial payments.
-- Reserve stock inside a database transaction, so two simultaneous approvals can't oversell.
+The full schema, with every table above and where each demo field goes, is in
+[SUPABASE_PLAN.md](SUPABASE_PLAN.md) §3. In short:
+
+- Every table carries `shop_id`, and each company is separate: its own staff, settings and data.
+- `Vehicle` becomes its own table; car photos and part photos move to file storage, a folder per company.
+- `Invoice` arrives with several `Payment` rows per order, for deposits, partial payments and refunds.
+- Stock reservation, payment and receiving run inside database transactions, so two tablets can't oversell.
 - Move `settings` to a `shop_settings` row per shop, and the lists to their own lookup tables so they can be referenced rather than copied as strings.
 
 ## Shop settings

@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 693 of 693 checks passed.**
+**Result: 730 of 730 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -58,6 +58,64 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Car view | 28 | 28 |
 | Service life | 32 | 32 |
 | The customer's car | 16 | 16 |
+| Shop settings, not fixed values | 10 | 10 |
+| Researched defaults and logic fixes | 23 | 23 |
+| Each car in its own colour | 4 | 4 |
+
+## Researched defaults, logic that holds, and a car that looks like one (v0.28.0)
+
+Every point of the car view was checked against published guidance and against
+the app's own rules. 27 new checks; 730 in all.
+
+Every demo car now has a paint colour, so two cars of the same body shape are
+told apart at a glance. The eight cars on live jobs have fixed colours; the 46
+in the history take one from their plate, weighted the way cars on the road are,
+which leaves every other part of the generated history exactly as it was.
+
+- **The schedule follows research for hot, stop-start driving**, with sources in
+  [PROCESS.md](PROCESS.md) §3c: oil at 10,000 km or 6 months, cabin filter and
+  alignment at 10,000 km, battery at 2 years, wipers at 6 months, timing belt by
+  5 years. Pads, tyres, shocks, wipers and batteries are replaced on condition,
+  so past their usual life they say "check it", not "overdue".
+- **Area words**: a check-engine light is the engine, an ABS warning the brakes,
+  an oil leak the engine, the fuel tank the underbody, a gearbox the engine. A
+  bare "leak" no longer files everything under the underbody.
+- **Service life** estimates today's mileage from the car's own pace, forecasts
+  when each distance item falls due, and shows what the last inspection of each
+  area found. The bars stay on recorded facts.
+- **The demo history** now gains mileage at 25–70 km a day between visits; it
+  used to add 3,000–11,000 km per visit even days apart.
+- **From the car view**, due work and unquoted findings go on the quote in one
+  click, and a health report prints the car's state without prices.
+- **Three behaviour bugs, fixed**: unpriced extra work could be approved and paid
+  at zero; seeing cost prices silently lifted the discount cap, which is now its
+  own permission; approving extra work ignored the approve permission.
+
+### The model
+
+Checked in a headless Chrome on every body shape. Door shut lines and a boot lid
+are cut into the panels; the underside and wheel wells are dark; door handles, a
+chrome window line, mirrors on stalks and a mesh grille were added. Lamps are
+curved panels laid on the bodywork by rays swept round each corner, so they
+follow every shape. The rims were closed cylinders that hid the spokes, disc and
+caliper from the start; they are open now. A status glow on black rubber read as
+the tyre's colour, so rubber and bright metal take a fraction of it.
+
+## Nothing a company might change is fixed in code (v0.27.1)
+
+Ahead of a Supabase backend for many companies, every value a workshop might
+want different was checked. Five thresholds were numbers in the code — who
+counts as a lapsed regular (2 visits, 120 days), how thin stock cover gets
+before it is flagged (21 and 10 days), and when a mileage reading counts as old
+(30 days). They are now Settings → Timing values with those defaults. The car
+view's area words and body-shape names are shop data instead of code, so a
+workshop can match its checklist in its own language. **Add customer** offered a
+fixed Standard, Silver and Gold; it now offers the shop's own tiers, which closes
+one of the four issues listed below. 10 new checks; 703 in all.
+
+Moving the area and shape rules from code to data was checked against the code
+as committed: 25 checklist, part and service names and 12 model names land in
+exactly the same place before and after.
 
 ## The customer's car in 3D, and service life by mileage (v0.27.0)
 
@@ -108,10 +166,10 @@ none is fixed here, because each is a decision about how the shop works.
 
 | What | How to see it |
 |---|---|
-| **Unpriced extra work is charged at zero.** A technician's described-but-unpriced line added during service can be approved and the job paid without it ever being priced. The `needsPrice` check runs only when the quote is first sent | Technician adds "Something else" in service; advisor approves extra work, marks done, takes payment: the line is still `needsPrice` at $0 |
-| **Letting advisors see cost also lifts their discount cap.** The cap is tested as `!can("cost")`, so ticking one box changes the other | Owner gives advisors "See cost prices"; advisor discounts 300 on a 365 quote |
-| **Approve extra work ignores the approve permission.** It is gated on `edit`, unlike approving the quote | Turn off advisors' "Record the customer's answer"; they can still approve extra work |
-| **Add customer ignores the shop's tiers.** It offers a fixed Standard, Silver, Gold instead of Settings → Lists | Rename a tier, then add a customer |
+| ~~**Unpriced extra work is charged at zero.**~~ Fixed in v0.28.0. A technician's described-but-unpriced line added during service can be approved and the job paid without it ever being priced. The `needsPrice` check runs only when the quote is first sent | Technician adds "Something else" in service; advisor approves extra work, marks done, takes payment: the line is still `needsPrice` at $0 |
+| ~~**Letting advisors see cost also lifts their discount cap.**~~ Fixed in v0.28.0: its own permission. The cap is tested as `!can("cost")`, so ticking one box changes the other | Owner gives advisors "See cost prices"; advisor discounts 300 on a 365 quote |
+| ~~**Approve extra work ignores the approve permission.**~~ Fixed in v0.28.0. It is gated on `edit`, unlike approving the quote | Turn off advisors' "Record the customer's answer"; they can still approve extra work |
+| ~~**Add customer ignores the shop's tiers.**~~ Fixed in v0.27.1: it now offers the shop's own tiers | — |
 
 ## Visual pass, and a chart that lied (v0.25.0)
 

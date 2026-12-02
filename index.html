@@ -878,6 +878,14 @@ html[data-authed="0"] .login-screen{display:block;padding:0;}
 .car-life .car-life-head{font-size:13px;font-weight:600;color:var(--text-primary);}
 .car-life.na p,.car-life.na b{color:var(--text-muted);}
 .car-life-acts{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;}
+.car-kind{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--border-strong);border-radius:99px;font-size:10.5px;font-weight:600;color:var(--text-muted);vertical-align:1px;}
+.car-life .car-life-est{color:var(--text-secondary);}
+.car-life .car-life-seen{font-size:12px;color:var(--text-muted);}
+.car-life-seen b{color:var(--text-secondary);font-weight:600;}
+.car-life-acts{align-items:center;}
+.car-report{width:100%;margin-top:8px;}
+.car-check .btn.sm{margin-left:6px;vertical-align:middle;}
+.qd-none{margin-top:0;}
 .sched-links{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 12px;max-height:230px;overflow-y:auto;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);}
 @media (min-width:520px){.sched-links{grid-template-columns:repeat(2,minmax(0,1fr));}}
 .sched-links .check{padding:4px 0;color:var(--text-primary);}
@@ -907,7 +915,7 @@ html[data-authed="0"] .login-screen{display:block;padding:0;}
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Owners, advisors and technicians each see their own view</li>
       </ul>
     </div>
-    <p class="lb-foot">Castrol green by default — change it to your own in Settings.</p>
+    <p class="lb-foot">Shown in your workshop's own colour, set in Settings.</p>
   </aside>
   <div class="login-panel">
   <div class="login-box">
@@ -1101,7 +1109,8 @@ var DEFAULT_TIMINGS = {
   followDeclined:14, followFinding:30, followService:180, serviceKm:10000,
   ageWarn:1, ageLate:3, stockLookback:90, stockCover:45,
   sessionHours:12, maxAttempts:5, lockSeconds:60,
-  discountCap:10, quoteValidDays:14, serviceSoon:80
+  discountCap:10, quoteValidDays:14, serviceSoon:80, mileageStale:30,
+  lapsedVisits:2, lapsedDays:120, coverThin:21, coverUrgent:10
 };
 /* What the shop charges for its own work. Parts have always come from the price
    list; labour was free text, so the same job could be quoted two different ways
@@ -1118,24 +1127,59 @@ var DEFAULT_SERVICES = [
   {id:"sv9", name:"Diagnostic check", price:60, cost:15},
   {id:"sv10", name:"Timing belt replacement", price:450, cost:180}
 ];
-/* How often each wear part is due, for the car view's Service life. Generic
-   intervals, meant to be changed: the right figure is the shop's, and for many
-   parts the maker's. A part or service listed here counts as doing the item
-   when it appears on a job whose work was done. 0 means no limit that way. */
+/* How often each wear part is due, for the car view's Service life. Set for a
+   hot, humid city where most driving is stop-start, from the sources listed in
+   docs/PROCESS.md §3c, and meant to be changed: the maker's schedule for a given
+   engine is the final word. "check" marks a part replaced on its condition, not
+   the calendar. Pads, tyres, shocks, wipers and batteries are changed when they
+   measure worn, so their interval is a typical life that says when to look.
+   0 means no limit that way. */
 var DEFAULT_SCHEDULE = [
-  {id:"sc1", name:"Engine oil and filter", zone:"engine", km:10000, months:12, parts:["OIL-5W30","OIL-0W20","FLT-OIL01"], services:["sv1","sv2"]},
-  {id:"sc2", name:"Brake pads", zone:"brakes", km:40000, months:0, parts:["BRK-PADF1"], services:["sv3"]},
+  {id:"sc1", name:"Engine oil and filter", zone:"engine", km:10000, months:6, parts:["OIL-5W30","OIL-0W20","FLT-OIL01"], services:["sv1","sv2"]},
+  {id:"sc2", name:"Brake pads", zone:"brakes", km:40000, months:0, check:true, parts:["BRK-PADF1"], services:["sv3"]},
   {id:"sc3", name:"Brake fluid", zone:"brakes", km:40000, months:24, parts:["BRK-FLU01"], services:["sv4"]},
-  {id:"sc4", name:"Tyres", zone:"tyres", km:50000, months:60, parts:[], services:["sv6"]},
-  {id:"sc5", name:"Wheel alignment", zone:"suspension", km:20000, months:12, parts:[], services:["sv5"]},
-  {id:"sc6", name:"Battery", zone:"battery", km:0, months:36, parts:["BAT-55B24"], services:["sv7"]},
-  {id:"sc7", name:"Wiper blades", zone:"glass", km:0, months:12, parts:["WPR-STD01"], services:[]},
-  {id:"sc8", name:"Cabin air filter", zone:"cabin", km:20000, months:12, parts:["FLT-CAB01"], services:[]},
-  {id:"sc9", name:"Timing belt", zone:"engine", km:100000, months:72, parts:["BLT-TIM01"], services:["sv10"]},
-  {id:"sc10", name:"Shock absorbers", zone:"suspension", km:80000, months:0, parts:["SHK-ABS01"], services:[]}
+  {id:"sc4", name:"Tyres", zone:"tyres", km:50000, months:60, check:true, parts:[], services:["sv6"]},
+  {id:"sc5", name:"Wheel alignment", zone:"suspension", km:10000, months:12, parts:[], services:["sv5"]},
+  {id:"sc6", name:"Battery", zone:"battery", km:0, months:24, check:true, parts:["BAT-55B24"], services:["sv7"]},
+  {id:"sc7", name:"Wiper blades", zone:"glass", km:0, months:6, check:true, parts:["WPR-STD01"], services:[]},
+  {id:"sc8", name:"Cabin air filter", zone:"cabin", km:10000, months:12, parts:["FLT-CAB01"], services:[]},
+  {id:"sc9", name:"Timing belt", zone:"engine", km:100000, months:60, parts:["BLT-TIM01"], services:["sv10"]},
+  {id:"sc10", name:"Shock absorbers", zone:"suspension", km:80000, months:0, check:true, parts:["SHK-ABS01"], services:[]}
 ];
+/* Which words put a checklist point, part or service in an area of the car,
+   and which model names mean which body shape. These are shop data with these
+   defaults, not code: a workshop that writes its checklist in Malay or Chinese,
+   or sells cars this list has never heard of, sets its own in settings.areaMatch
+   and settings.bodyMatch. Each entry is a pattern, tried in order; the first
+   match wins — so brake fluid is the brakes before it is a fluid, a cabin air
+   filter is the cabin before it is a filter, an ABS warning is the brakes and a
+   check-engine light is the engine, not the lights. A bare "leak" names no area:
+   an oil leak is the engine and a coolant leak the cooling. */
+var DEFAULT_AREA_MATCH = [
+  ["brakes", "brak|\\bpads?\\b|\\bdiscs?\\b|rotor|caliper|\\babs\\b"],
+  ["engine", "check engine|engine (warning )?light|warning light"],
+  ["cabin", "cabin|\\bair.?con|aircon|\\ba\\/c\\b|hvac|climate|heater|blower|refrigerant|regas|airbag|seat ?belt"],
+  ["glass", "wiper|washer|windscreen|windshield|glass|mirror"],
+  ["lights", "light|lamp|bulb|signal|indicator|headl"],
+  ["battery", "batter|alternator|starter|charging|electric|fuse"],
+  ["cooling", "coolant|radiator|thermostat|water pump|cooling|antifreeze|overheat"],
+  ["suspension", "suspens|steer|shock|strut|spring|absorber|bush|align|tie.?rod|ball.?joint|damper"],
+  ["tyres", "tyre|tire|tread|wheel|\\brims?\\b|puncture|balanc"],
+  ["underbody", "underbody|fuel tank|exhaust|muffler|silencer|catalytic|chassis|undercarriage"],
+  ["engine", "engine|\\boil\\b|filter|timing|belt|spark|plug|ignition|gasket|injector|throttle|intake|sensor|fuel|fluid|valve|transmission|gearbox|clutch|\\bcvt\\b|\\batf\\b"]
+];
+// Nameplates common in the shop's market; anything else is drawn as a sedan.
+var DEFAULT_BODY_MATCH = [
+  ["pickup", "hilux|navara|ranger|triton|d-?max|bt-?50|colorado|amarok|frontier|tacoma|\\bl200\\b|pick-?up|\\bute\\b"],
+  ["mpv", "alphard|vellfire|\\bnoah\\b|voxy|sienta|innova|previa|estima|\\bwish\\b|odyssey|stepwgn|\\bfreed\\b|\\bstream\\b|serena|elgrand|carnival|sedona|staria|starex|touran|sharan|xpander|avanza|ertiga|\\bmpv\\b"],
+  ["suv", "\\bcx-?\\d+\\b|\\bcr-?v\\b|\\b[hb]r-?v\\b|rav ?4|harrier|fortuner|land ?cruiser|prado|corolla cross|\\bx[1-7]\\b|\\bgl[abcesk]\\b|\\bq[2-8]\\b|tucson|santa ?fe|\\bkona\\b|creta|sportage|sorento|seltos|outlander|\\basx\\b|eclipse cross|pajero|forester|\\bxv\\b|crosstrek|x-?trail|qashqai|\\bjuke\\b|\\bkicks\\b|tiguan|t-?roc|touareg|ecosport|everest|\\bkuga\\b|compass|wrangler|vezel|macan|cayenne|model y|\\bxc[469]0\\b|\\b[rnu]x ?\\d{3}|\\bsuv\\b"],
+  ["hatch", "\\bjazz\\b|\\bfit\\b|\\byaris\\b|\\bswift\\b|\\bgolf\\b|\\bpolo\\b|\\bi[123]0\\b|picanto|mazda ?2\\b|\\bmarch\\b|\\bnote\\b|\\bleaf\\b|\\bmini\\b|\\b1[12]\\di\\b|\\ba1\\b|sportback|\\ba1[68]0\\b|fiesta|\\bclio\\b|\\b[23]08\\b|prius|hatch"]
+];
+// Paint colours offered for a car, and used for the demo's own cars. Needed
+// while the demo data is built, so it lives here rather than with the car view.
+var PAINT_SWATCHES = [["#F1F2EF","White"],["#B9BEC3","Silver"],["#6B7177","Grey"],["#1D2023","Black"],["#A3231D","Red"],["#1F4C8C","Blue"],["#7A5A3C","Brown"]];
 function copySchedule(withLinks){
-  return DEFAULT_SCHEDULE.map(function(x){ return {id:x.id, name:x.name, zone:x.zone, km:x.km, months:x.months, parts:withLinks ? x.parts.slice() : [], services:withLinks ? x.services.slice() : []}; });
+  return DEFAULT_SCHEDULE.map(function(x){ return {id:x.id, name:x.name, zone:x.zone, km:x.km, months:x.months, check:!!x.check, parts:withLinks ? x.parts.slice() : [], services:withLinks ? x.services.slice() : []}; });
 }
 /* Money rules a shop sets once. Tax defaults to nothing charged, so a workshop
    that is not registered sees exactly what it saw before. */
@@ -1174,10 +1218,10 @@ function shopField(k){
 }
 var DEFAULT_INSPECTION = ["Engine oil level and condition","Brake pads and discs","Tyres and tread depth","Battery health","Lights and signals","Suspension and steering","Coolant level","Wipers and washer","Air-con performance","Underbody and leaks"];
 var BASE_PERMS = {
-  owner:      {cost:1, price:1, revenue:1, purchase:1, staff:1, all:1, edit:1, approve:1, pay:1, checkin:1, config:1, additems:1, suppliers:1},
-  manager:    {cost:1, price:1, revenue:1, purchase:1, staff:0, all:1, edit:1, approve:1, pay:1, checkin:1, config:1, additems:1, suppliers:1},
-  advisor:    {cost:0, price:1, revenue:0, purchase:1, staff:0, all:1, edit:1, approve:1, pay:1, checkin:1, config:0, additems:1, suppliers:0},
-  technician: {cost:0, price:0, revenue:0, purchase:0, staff:0, all:0, edit:0, approve:0, pay:0, checkin:1, config:0, additems:1, suppliers:0}
+  owner:      {cost:1, price:1, revenue:1, purchase:1, staff:1, all:1, edit:1, discount:1, approve:1, pay:1, checkin:1, config:1, additems:1, suppliers:1},
+  manager:    {cost:1, price:1, revenue:1, purchase:1, staff:0, all:1, edit:1, discount:1, approve:1, pay:1, checkin:1, config:1, additems:1, suppliers:1},
+  advisor:    {cost:0, price:1, revenue:0, purchase:1, staff:0, all:1, edit:1, discount:0, approve:1, pay:1, checkin:1, config:0, additems:1, suppliers:0},
+  technician: {cost:0, price:0, revenue:0, purchase:0, staff:0, all:0, edit:0, discount:0, approve:0, pay:0, checkin:1, config:0, additems:1, suppliers:0}
 };
 var ROLE_LABEL = {owner:"Owner", manager:"Manager", advisor:"Service advisor", technician:"Technician"};
 /* What each flag actually lets someone do, in the order the matrix shows them. */
@@ -1186,6 +1230,7 @@ var PERM_DEFS = [
   ["checkin",  "Check a vehicle in", "Book a car in and link it to a customer"],
   ["additems", "Add parts and work to a quote", "Adding is not pricing \u2014 that needs the flag below"],
   ["edit",     "Price lines, discount and send quotes", "The advisor's job: set prices, apply a discount, send the quote"],
+  ["discount", "Discount beyond the shop's cap", "Without it, a discount stops at the cap set in Settings \u2192 General"],
   ["approve",  "Record the customer's answer on a quote", "Mark a sent quote approved or declined. Approving reserves the parts"],
   ["price",    "See selling prices", "Prices on jobs, parts and the customer quotation"],
   ["cost",     "See cost prices and profit", "What the shop paid, and the margin"],
@@ -1315,13 +1360,13 @@ function seed(){
     {sku:"SHK-ABS01", name:"Shock absorber, pair", category:"Suspension", stock:2, reorder:4, cost:170, price:380, supplier:"sp2"}
   ];
   var customers = [
-    {id:"c1", name:"Tan Wei Ling", phone:"9123 4567", tier:"Gold", vehicles:[{id:"v1", plate:"SGP 4021 A", model:"Honda Civic 2019"}]},
-    {id:"c2", name:"Marcus Ong", phone:"8123 0091", tier:"Silver", vehicles:[{id:"v2", plate:"SGP 8871 B", model:"Toyota Vios 2020"}]},
-    {id:"c3", name:"Farah Yusof", phone:"9765 2200", tier:"Gold", vehicles:[{id:"v3", plate:"SGP 2210 C", model:"Mazda 3 2018"},{id:"v8", plate:"SGP 9034 H", model:"Mazda CX-5 2021"}]},
-    {id:"c4", name:"Ben Ridzuan", phone:"8890 1123", tier:"Standard", vehicles:[{id:"v4", plate:"SGP 6630 D", model:"BMW 320i 2017"}]},
-    {id:"c5", name:"Grace Lim", phone:"9012 4471", tier:"Silver", vehicles:[{id:"v5", plate:"SGP 3390 E", model:"Hyundai Avante 2022"}]},
-    {id:"c6", name:"Wei Liang Koh", phone:"8234 9910", tier:"Standard", vehicles:[{id:"v6", plate:"SGP 7742 F", model:"Nissan Almera 2019"}]},
-    {id:"c7", name:"Aisha Rahman", phone:"9456 1120", tier:"Gold", vehicles:[{id:"v7", plate:"SGP 5510 G", model:"Kia Cerato 2021"}]}
+    {id:"c1", name:"Tan Wei Ling", phone:"9123 4567", tier:"Gold", vehicles:[{id:"v1", plate:"SGP 4021 A", model:"Honda Civic 2019", color:"#F1F2EF"}]},
+    {id:"c2", name:"Marcus Ong", phone:"8123 0091", tier:"Silver", vehicles:[{id:"v2", plate:"SGP 8871 B", model:"Toyota Vios 2020", color:"#B9BEC3"}]},
+    {id:"c3", name:"Farah Yusof", phone:"9765 2200", tier:"Gold", vehicles:[{id:"v3", plate:"SGP 2210 C", model:"Mazda 3 2018", color:"#A3231D"},{id:"v8", plate:"SGP 9034 H", model:"Mazda CX-5 2021", color:"#B9BEC3"}]},
+    {id:"c4", name:"Ben Ridzuan", phone:"8890 1123", tier:"Standard", vehicles:[{id:"v4", plate:"SGP 6630 D", model:"BMW 320i 2017", color:"#1F4C8C"}]},
+    {id:"c5", name:"Grace Lim", phone:"9012 4471", tier:"Silver", vehicles:[{id:"v5", plate:"SGP 3390 E", model:"Hyundai Avante 2022", color:"#6B7177"}]},
+    {id:"c6", name:"Wei Liang Koh", phone:"8234 9910", tier:"Standard", vehicles:[{id:"v6", plate:"SGP 7742 F", model:"Nissan Almera 2019", color:"#F1F2EF"}]},
+    {id:"c7", name:"Aisha Rahman", phone:"9456 1120", tier:"Gold", vehicles:[{id:"v7", plate:"SGP 5510 G", model:"Kia Cerato 2021", color:"#1D2023"}]}
   ];
   function item(type, sku, name, qty, price, cost){ return {id:uid("i"), type:type, sku:sku, name:name, qty:qty, price:price, cost:cost}; }
   var orders = [
@@ -1431,6 +1476,15 @@ function buildHistory(now, baseCustomers, inventory, staff){
     {name:"Tyre rotation and alignment", parts:[], labor:60, complaint:"Pulling to one side"}
   ];
   var METHODS = ["Card","PayNow","Cash","Card","PayNow"];
+  // Each car's paint comes from its plate, not the random draws, so the rest of
+  // the history is unchanged. Weighted as cars on the road are: white, silver,
+  // grey and black first, a few reds and blues.
+  var PAINT_SHARE = [0, 0, 0, 1, 1, 2, 3, 3, 4, 5];
+  function paintFor(plate){
+    var h = 0;
+    for(var k = 0; k < plate.length; k++) h = (h * 31 + plate.charCodeAt(k)) >>> 0;
+    return PAINT_SWATCHES[PAINT_SHARE[h % PAINT_SHARE.length]][0];
+  }
 
   // A pool of regulars, so customer history and repeat visits look real.
   var customers = [], plates = {};
@@ -1441,7 +1495,7 @@ function buildHistory(now, baseCustomers, inventory, staff){
     plates[plate] = 1;
     customers.push({id:cid, name:pick(GIVEN) + " " + pick(FAMILY), phone:(rand() < .5 ? "9" : "8") + between(100, 999) + " " + between(1000, 9999),
       tier:rand() < .18 ? "Gold" : rand() < .45 ? "Silver" : "Standard",
-      vehicles:[{id:"hv" + i, plate:plate, model:pick(MODELS)}]});
+      vehicles:[{id:"hv" + i, plate:plate, model:pick(MODELS), color:paintFor(plate)}]});
   }
   // Only the generated regulars get history: the seven demo customers keep the
   // mileage on their live jobs, which check-in validates against.
@@ -1449,7 +1503,7 @@ function buildHistory(now, baseCustomers, inventory, staff){
   var techs = staff.filter(function(s){ return s.role === "technician"; });
   var advisors = staff.filter(function(s){ return s.role !== "technician"; });
 
-  var orders = [], movements = [], mileage = {};
+  var orders = [], movements = [], mileage = {}, pace = {}, seen = {};
   var DAYS = 182;
   for(var d = DAYS; d >= 1; d--){
     var date = new Date(now - d * 86400000);
@@ -1474,7 +1528,13 @@ function buildHistory(now, baseCustomers, inventory, staff){
 
       var sub = items.reduce(function(s, it){ return s + it.qty * it.price; }, 0);
       var discount = rand() < 0.22 ? Math.round(sub * (rand() < .5 ? 0.05 : 0.1) / 5) * 5 : 0;
-      mileage[v.id] = (mileage[v.id] || between(15000, 90000)) + between(3000, 11000);
+      // Each car keeps its own pace, 25-70 km a day, so the distance between two
+      // visits matches the days between them. The random draws are the same as
+      // before, in the same order, so nothing else in the history moves.
+      var firstVisit = !mileage[v.id], startKm = firstVisit ? between(15000, 90000) : 0, draw = between(3000, 11000);
+      pace[v.id] = pace[v.id] || 25 + draw % 46;
+      mileage[v.id] = firstVisit ? startKm + draw : mileage[v.id] + Math.max(200, Math.round(pace[v.id] * (openedAt - seen[v.id]) / 86400000));
+      seen[v.id] = openedAt;
 
       var o = {id:"", customerId:c.id, vehicleId:v.id, stage:declined ? "declined" : "completed",
         advisorId:adv.id, technicianId:tech.id, mileage:mileage[v.id], complaint:job.complaint,
@@ -1854,9 +1914,9 @@ function reorderPlan(){
     var perDay = usagePerDay(p.sku), a = avail(p);
     var cover = perDay > 0 ? Math.round(a / perDay) : null;
     var target = Math.max(p.reorder + 1, Math.ceil(perDay * timing("stockCover")));
-    var below = a <= p.reorder, thin = cover !== null && cover < 21;
+    var below = a <= p.reorder, thin = cover !== null && cover < timing("coverThin");
     return {part:p, avail:a, perMonth:Math.round(perDay * 30), cover:cover,
-      qty:Math.max(1, target - a), urgent: below || (cover !== null && cover < 10),
+      qty:Math.max(1, target - a), urgent: below || (cover !== null && cover < timing("coverUrgent")),
       why: below ? "Below the reorder point of " + p.reorder
          : thin ? "About " + cover + " days of cover left"
          : perDay === 0 && a === 0 ? "Out of stock" : ""};
@@ -1884,7 +1944,7 @@ function topCustomers(n){
   return customerStats().sort(function(a, b){ return b.spend - a.spend; }).slice(0, n || 5);
 }
 function lapsedCustomers(n){
-  return customerStats().filter(function(c){ return c.visits >= 2 && c.sinceDays >= 120; })
+  return customerStats().filter(function(c){ return c.visits >= timing("lapsedVisits") && c.sinceDays >= timing("lapsedDays"); })
     .sort(function(a, b){ return b.spend - a.spend; }).slice(0, n || 5);
 }
 
@@ -2167,7 +2227,7 @@ function orderActions(o, ic){
   }
   if(o.stage === "in-service" || o.stage === "awaiting-payment"){
     var pendN = o.items.filter(function(i){ return !i.approved; }).length;
-    if(pendN && can("edit")) b.push('<button class="btn" data-action="approve-extra">Approve extra work (' + pendN + ')</button>');
+    if(pendN && can("approve")) b.push('<button class="btn" data-action="approve-extra">Approve extra work (' + pendN + ')</button>');
     if(o.stage === "in-service") b.push('<button class="btn primary" data-action="work-done">Mark work done</button>');
     else if(pendN) b.push('<button class="btn" disabled style="opacity:.7">Extra work waiting for approval</button>');
     else if(can("pay")) b.push('<button class="btn primary" data-action="take-payment">Take payment and close</button>');
@@ -2265,6 +2325,10 @@ function doApprove(o){
   o.stage = "in-service"; o.stageSince = nowISO(); o.quoteStatus = "approved"; log(o, "Customer approved quotation, parts reserved"); toast("Approved. Parts reserved, job is in service."); refresh();
 }
 function doApproveExtra(o){
+  if(!can("approve")){ toast("You cannot record the customer's answer", true); return; }
+  // The customer cannot agree to a price nobody has set.
+  var unpriced = o.items.filter(function(i){ return !i.approved && i.needsPrice; });
+  if(unpriced.length){ toast("Put a price on " + unpriced[0].name + " first \u2014 the customer has to see what they are agreeing to", true); state.orderTab = "items"; renderPanel(); return; }
   var err = reserve(o, true);
   if(err){ toast(err, true); return; }
   log(o, "Customer approved additional work (" + money(totals(o).total) + " total)"); toast("Additional work approved"); refresh();
@@ -2703,20 +2767,6 @@ var CAR_ZONES = [
   {id:"cabin", label:"Cabin and air-con"},
   {id:"underbody", label:"Underbody and exhaust"}
 ];
-// Tried in this order and the first match wins: brake fluid is the brakes
-// before it is a fluid, and a cabin air filter is the cabin before it is a filter.
-var CAR_MATCH = [
-  ["brakes", /brak|\bpads?\b|\bdiscs?\b|rotor|caliper/],
-  ["cabin", /cabin|\bair.?con|aircon|\ba\/c\b|hvac|climate|heater|blower|refrigerant|regas/],
-  ["glass", /wiper|washer|windscreen|windshield|glass|mirror/],
-  ["lights", /light|lamp|bulb|signal|indicator|headl/],
-  ["battery", /batter|alternator|starter|charging|electric|fuse/],
-  ["cooling", /coolant|radiator|thermostat|water pump|cooling|antifreeze|overheat/],
-  ["suspension", /suspens|steer|shock|strut|spring|absorber|bush|align|tie.?rod|ball.?joint|damper/],
-  ["tyres", /tyre|tire|tread|wheel|\brims?\b|puncture|balanc/],
-  ["underbody", /underbody|exhaust|muffler|silencer|leak|catalytic|chassis|undercarriage/],
-  ["engine", /engine|\boil\b|filter|timing|belt|spark|plug|ignition|gasket|injector|throttle|intake|sensor|fuel|fluid|valve/]
-];
 var CAR_STATUS = {
   problem:["Problem","b-red"], attention:["Attention","b-amber"], good:["Good","b-green"],
   unchecked:["Not checked","b-neutral"], none:["Nothing here","b-muted"],
@@ -2727,23 +2777,33 @@ var CAR_STATUS = {
 var CHECK_RANK = {problem:3, attention:2, unchecked:1, good:0};
 // "No record" ranks above OK: a part nobody can vouch for is worth a question.
 var LIFE_RANK = {overdue:4, soon:3, unknown:2, ok:1};
-/* Body shapes, worked out from the model when nobody has said. The list is the
-   nameplates common in the shop's market; anything else is drawn as a sedan,
-   and the car's details can always say otherwise. */
+/* Body shapes the 3D car can draw. Which model names mean which shape is shop
+   data, defaulted in DEFAULT_BODY_MATCH. */
 var BODY_TYPES = [["sedan","Sedan"],["hatch","Hatchback"],["suv","SUV"],["mpv","MPV"],["pickup","Pickup"]];
-var BODY_MATCH = [
-  ["pickup", /hilux|navara|ranger|triton|d-?max|bt-?50|colorado|amarok|frontier|tacoma|\bl200\b|pick-?up|\bute\b/],
-  ["mpv", /alphard|vellfire|\bnoah\b|voxy|sienta|innova|previa|estima|\bwish\b|odyssey|stepwgn|\bfreed\b|\bstream\b|serena|elgrand|carnival|sedona|staria|starex|touran|sharan|xpander|avanza|ertiga|\bmpv\b/],
-  ["suv", /\bcx-?\d+\b|\bcr-?v\b|\b[hb]r-?v\b|rav ?4|harrier|fortuner|land ?cruiser|prado|corolla cross|\bx[1-7]\b|\bgl[abcesk]\b|\bq[2-8]\b|tucson|santa ?fe|\bkona\b|creta|sportage|sorento|seltos|outlander|\basx\b|eclipse cross|pajero|forester|\bxv\b|crosstrek|x-?trail|qashqai|\bjuke\b|\bkicks\b|tiguan|t-?roc|touareg|ecosport|everest|\bkuga\b|compass|wrangler|vezel|macan|cayenne|model y|\bxc[469]0\b|\b[rnu]x ?\d{3}|\bsuv\b/],
-  ["hatch", /\bjazz\b|\bfit\b|\byaris\b|\bswift\b|\bgolf\b|\bpolo\b|\bi[123]0\b|picanto|mazda ?2\b|\bmarch\b|\bnote\b|\bleaf\b|\bmini\b|\b1[12]\di\b|\ba1\b|sportback|\ba1[68]0\b|fiesta|\bclio\b|\b[23]08\b|prius|hatch/]
-];
 var CAR_MODES = [["inspection","Inspection"],["life","Service life"],["parts","Parts in stock"]];
 
 function carZone(id){ return CAR_ZONES.filter(function(z){ return z.id === id; })[0]; }
+/* A shop's match list, compiled once per change. A pattern that will not
+   compile, or names an area or shape that does not exist, is skipped rather
+   than taking the page down. */
+var matchCache = {};
+function matchers(key, defaults, valid){
+  var saved = DB && DB.settings && DB.settings[key];
+  var src = Array.isArray(saved) && saved.length ? saved : defaults, c = matchCache[key];
+  if(c && c.src === src) return c.list;
+  var list = [];
+  src.forEach(function(p){
+    if(!p || !valid(p[0])) return;
+    try { list.push([p[0], new RegExp(p[1], "i")]); } catch(e){}
+  });
+  matchCache[key] = {src:src, list:list};
+  return list;
+}
 function zoneOfText(){
+  var list = matchers("areaMatch", DEFAULT_AREA_MATCH, carZone);
   for(var a = 0; a < arguments.length; a++){
-    var t = String(arguments[a] || "").toLowerCase();
-    for(var i = 0; t && i < CAR_MATCH.length; i++) if(CAR_MATCH[i][1].test(t)) return CAR_MATCH[i][0];
+    var t = String(arguments[a] || "");
+    for(var i = 0; t && i < list.length; i++) if(list[i][1].test(t)) return list[i][0];
   }
   return null;
 }
@@ -2777,8 +2837,8 @@ function partsStatus(rows){
 /* ---- the car's own facts ---- */
 function bodyLabel(b){ return (BODY_TYPES.filter(function(x){ return x[0] === b; })[0] || BODY_TYPES[0])[1]; }
 function bodyGuess(model){
-  var t = String(model || "").toLowerCase();
-  for(var i = 0; i < BODY_MATCH.length; i++) if(BODY_MATCH[i][1].test(t)) return BODY_MATCH[i][0];
+  var t = String(model || ""), list = matchers("bodyMatch", DEFAULT_BODY_MATCH, function(b){ return BODY_TYPES.some(function(x){ return x[0] === b; }); });
+  for(var i = 0; i < list.length; i++) if(list[i][1].test(t)) return list[i][0];
   return "sedan";
 }
 function bodyOf(v){ return v && BODY_TYPES.some(function(b){ return b[0] === v.body; }) ? v.body : bodyGuess(v ? v.model : ""); }
@@ -2806,10 +2866,32 @@ function serviceLife(v){
   var read = {km:0, at:null, job:null};
   jobs.forEach(function(o){ var km = Number(o.mileage) || 0; if(km > read.km || (km === read.km && read.job && o.createdAt > read.at)) read = {km:km, at:o.createdAt, job:o.id}; });
   Object.keys(recs).forEach(function(k){ var r = recs[k]; if(r && typeof r.km === "number" && r.km > read.km) read = {km:r.km, at:r.at, job:null}; });
+  // Readings over time give the car's own pace, and so an estimate of where it
+  // is now. Only an estimate, and only from two readings a month or more apart.
+  var reads = jobs.map(function(o){ return {km:Number(o.mileage) || 0, at:o.createdAt}; })
+    .concat(Object.keys(recs).map(function(k){ return recs[k]; }).filter(function(r){ return r && typeof r.km === "number" && r.at; }))
+    .filter(function(r){ return r.km > 0; }).sort(function(a, b){ return a.at < b.at ? -1 : 1; });
+  var pace = null, est = null;
+  if(reads.length > 1){
+    var r0 = reads[0], r1 = reads[reads.length - 1], span = (new Date(r1.at) - new Date(r0.at)) / 86400000;
+    var rate = span >= 30 ? (r1.km - r0.km) / span : 0;
+    if(rate >= 1 && rate <= 400) pace = rate;
+  }
+  if(pace && read.at){ var away = (now - new Date(read.at).getTime()) / 86400000; if(away >= 7) est = Math.round(read.km + pace * away); }
+  // The latest inspection that looked at each area, so a bar never stands alone.
+  var looked = {};
+  jobs.slice().sort(function(a, b){ return a.createdAt < b.createdAt ? 1 : -1; }).forEach(function(o){
+    o.inspection.forEach(function(it){
+      var z = it.status !== "unchecked" ? zoneOfText(it.name) : null, cur = z && looked[z];
+      if(!z) return;
+      if(!cur) looked[z] = {job:o, km:Number(o.mileage) || 0, at:o.createdAt, status:it.status, name:it.name, note:it.note};
+      else if(cur.job === o && CHECK_RANK[it.status] > CHECK_RANK[cur.status]){ cur.status = it.status; cur.name = it.name; cur.note = it.note; }
+    });
+  });
   var soon = timing("serviceSoon") / 100;
   var items = schedule().map(function(item){
     var rec = recs[item.id] || null;
-    var row = {item:item, zone:carZone(item.zone) ? item.zone : "engine",
+    var row = {item:item, zone:carZone(item.zone) ? item.zone : "engine", check:!!item.check,
       onJob:!!open && open.items.some(function(it){ return scheduleMatches(item, it); })};
     if(rec && rec.na){ row.status = "na"; return row; }
     var last = null;
@@ -2832,6 +2914,11 @@ function serviceLife(v){
     row.pct = Math.max(kmPct, moPct);
     row.by = kmPct >= moPct ? "km" : "months";
     row.status = row.pct >= 1 ? "overdue" : row.pct >= soon ? "soon" : "ok";
+    // The bar is the recorded fact; the estimate and the forecast sit beside it.
+    if(pace && kmPct >= 0){
+      if(est !== null) row.estPct = Math.max(0, est - last.km) / item.km;
+      row.dueInDays = (row.dueKm - (est !== null ? est : read.km)) / pace;
+    }
     return row;
   });
   var status = {};
@@ -2841,7 +2928,7 @@ function serviceLife(v){
       live.reduce(function(w, r){ return LIFE_RANK[r.status] > LIFE_RANK[w] ? r.status : w; }, "ok");
   });
   status.other = "none";
-  return {read:read, items:items, status:status, open:open};
+  return {read:read, items:items, status:status, open:open, pace:pace, est:est, looked:looked};
 }
 function lifeWorst(rows){
   return rows.filter(function(r){ return r.status !== "na"; }).sort(function(a, b){
@@ -2956,7 +3043,8 @@ function carCarHead(ctx){
     '<div class="row-main"><p class="title"><span class="plate">' + esc(v.plate) + '</span>' + esc(v.model) + '</p>' +
     '<p class="sub">' + esc(c.name) + ' · ' + bodyLabel(bodyOf(v)) + (o ? ' · ' + o.id + ' <span class="badge ' + STAGE_BADGE[o.stage] + '">' + STAGE_LABEL[o.stage] + '</span>' : '') + '</p></div>' +
     '</div>' + (edit || o ? '<div class="car-carhead-acts">' + (edit ? '<button class="btn sm" data-action="veh-edit" data-id="' + v.id + '">' + icon("camera") + 'Car details</button>' : '') +
-    (o ? '<button class="btn sm" data-action="car-open-job" data-id="' + o.id + '">Open job</button>' : '') + '</div>' : '');
+    (o ? '<button class="btn sm" data-action="car-open-job" data-id="' + o.id + '">Open job</button>' : '') + '</div>' : '') +
+    '<button class="btn sm car-report" data-action="car-report">' + icon("doc") + 'Health report for the customer</button>';
 }
 function fmtKm(n){ return Math.round(n).toLocaleString() + " km"; }
 function fmtMonth(iso){ return new Date(iso).toLocaleDateString(undefined, {month:"short", year:"numeric"}); }
@@ -2968,8 +3056,28 @@ function intervalText(item){
 function lifeHeadline(r){
   if(r.status === "na") return "Doesn't apply to this car";
   if(r.status === "unknown") return "No record";
-  if(r.by === "km"){ var left = r.dueKm - (r.kmUsed + r.last.km); return left >= 0 ? fmtKm(left) + " left" : fmtKm(-left) + " overdue"; }
+  if(r.by === "km"){
+    var left = r.dueKm - (r.kmUsed + r.last.km);
+    if(r.check) return left >= 0 ? fmtKm(left) + " of its usual life left" : "Past its usual life by " + fmtKm(-left) + " \u2014 check it";
+    return left >= 0 ? fmtKm(left) + " left" : fmtKm(-left) + " overdue";
+  }
+  if(r.check) return r.pct >= 1 ? "Past its usual life since " + fmtMonth(r.dueAt) + " \u2014 check it" : "Usual life ends " + fmtMonth(r.dueAt);
   return r.pct >= 1 ? "Was due " + fmtMonth(r.dueAt) : "Due " + fmtMonth(r.dueAt);
+}
+// The latest inspection of an area, said plainly.
+function lookedHTML(l){
+  if(!l) return "";
+  var ref = allowedOrder(l.job) ? l.job.id + ", " : "";
+  return '<p class="car-life-seen">Last inspected: <b>' + CAR_STATUS[l.status][0] + '</b> \u2014 ' + esc(l.name) + (l.note ? ': ' + esc(l.note) : '') +
+    ' (' + ref + fmtKm(l.km) + ', ' + new Date(l.at).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) + ')</p>';
+}
+// What would put this item on the job in the workshop, if anything can.
+function lifeQuoteable(r, o){
+  if(!o || !can("additems") || r.onJob || r.status === "na" || r.status === "ok") return null;
+  if(["quotation","in-service","awaiting-payment"].indexOf(o.stage) < 0) return null;
+  var sv = (r.item.services || []).map(service).filter(Boolean)[0];
+  var pt = sv ? null : (r.item.parts || []).map(part).filter(Boolean)[0];
+  return sv || pt ? {o:o, sv:sv, pt:pt} : null;
 }
 function carListHTML(rd){
   var rows;
@@ -2992,16 +3100,17 @@ function carListHTML(rd){
   if(rd.mode === "life"){
     var L = rd.life, n = {overdue:0, soon:0, unknown:0};
     L.items.forEach(function(r){ if(r.status in n) n[r.status]++; });
-    var stale = L.read.at && daysSince(L.read.at) > 30 && !L.open;
+    var stale = L.read.at && daysSince(L.read.at) > timing("mileageStale") && !L.open;
     rows = CAR_ZONES.map(function(z){
       var mine = L.items.filter(function(r){ return r.zone === z.id; }), w = lifeWorst(mine);
       if(!mine.length) return carRowHTML(z.id, z.label, "none", "Nothing on the schedule");
       if(!w) return carRowHTML(z.id, z.label, "na", "Doesn't apply to this car");
-      return carRowHTML(z.id, z.label, L.status[z.id], esc(w.item.name) + ' · ' + (w.status === "unknown" ? "No record" : Math.round(w.pct * 100) + "% · " + lifeHeadline(w)), carBarHTML(w.status, w.pct));
+      return carRowHTML(z.id, z.label, L.status[z.id], esc(w.item.name) + ' · ' + (w.status === "unknown" ? "No record" : Math.round(w.pct * 100) + "%" + (w.check ? " of usual life" : "") + " · " + lifeHeadline(w)), carBarHTML(w.status, w.pct));
     });
     return '<div class="card">' + head +
       '<p class="car-intro">' + (L.read.km ? 'At <b>' + fmtKm(L.read.km) + '</b>' + (L.read.at ? ', ' + (L.read.job ? 'checked in ' : 'recorded ') + new Date(L.read.at).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) : '') + '. ' : 'No mileage on record yet. ') +
-        (stale ? 'It has been driven since, so the real figures are higher. ' : '') + 'Each bar is the share of the shop\'s interval used since the part was last done.</p>' +
+        (L.est !== null ? 'At about ' + Math.round(L.pace) + ' km a day it is likely near <b>' + fmtKm(L.est) + '</b> now; the bars use the last reading. ' : stale ? 'It has been driven since, so the real figures are higher. ' : '') +
+        'Each bar is the share of the shop\'s interval used since the part was last done.</p>' +
       '<div class="car-tally">' + (n.overdue ? '<span class="badge b-red">' + n.overdue + ' overdue</span>' : '') + (n.soon ? '<span class="badge b-amber">' + n.soon + ' due soon</span>' : '') +
         (n.unknown ? '<span class="badge b-neutral">' + n.unknown + ' no record</span>' : '') + (!n.overdue && !n.soon && !n.unknown ? '<span class="badge b-green">Nothing due</span>' : '') + '</div>' +
       '<div class="car-zones">' + rows.join("") + '</div></div>';
@@ -3016,9 +3125,9 @@ function carListHTML(rd){
     (ic.unchecked === o.inspection.length ? '<div class="hint">' + (o.stage === "reception" ? 'Inspection not started yet.' : 'Nothing checked yet.') + ' Each area lights up as its points are marked.</div>' : '') +
     '<div class="car-zones">' + rows.join("") + '</div></div>';
 }
-function lifeItemHTML(r, v){
-  var it = r.item, edit = can("checkin"), html = '<div class="car-life' + (r.status === "na" ? ' na' : '') + '">';
-  html += '<div class="car-life-top"><b>' + esc(it.name) + '</b><span class="badge ' + CAR_STATUS[r.status][1] + '">' +
+function lifeItemHTML(r, ctx, L){
+  var it = r.item, v = ctx.v, edit = can("checkin"), html = '<div class="car-life' + (r.status === "na" ? ' na' : '') + '">';
+  html += '<div class="car-life-top"><b>' + esc(it.name) + (r.check ? ' <span class="car-kind" title="Replaced when it measures worn">on condition</span>' : '') + '</b><span class="badge ' + CAR_STATUS[r.status][1] + '">' +
     (r.status === "ok" || r.status === "soon" || r.status === "overdue" ? Math.round(r.pct * 100) + '%' : CAR_STATUS[r.status][0]) + '</span></div>';
   if(r.status === "na"){
     return html + '<p>Marked as not fitted to this car, so it is left out.</p>' +
@@ -3026,18 +3135,27 @@ function lifeItemHTML(r, v){
   }
   html += carBarHTML(r.status, r.pct);
   if(r.status === "unknown"){
-    html += '<p>No record of this being done. The shop does it ' + intervalText(it) + '.' +
-      (r.dueTimes ? ' At this mileage it has fallen due at least ' + (r.dueTimes === 1 ? 'once' : r.dueTimes + ' times') + ' since new — ask when it was last done.' : '') + '</p>';
+    html += '<p>No record of this being done. ' + (r.check ? 'It usually lasts ' : 'The shop does it ') + intervalText(it) + '.' +
+      (r.dueTimes ? ' At this mileage it has ' + (r.check ? 'reached its usual life' : 'fallen due') + ' at least ' + (r.dueTimes === 1 ? 'once' : r.dueTimes + ' times') + ' since new \u2014 ask when it was last done.' : '') + '</p>';
   } else {
     var l = r.last, jobRef = l.elsewhere ? 'done elsewhere' : (allowedOrder(order(l.job)) ? l.job : 'a past visit');
     html += '<p class="car-life-head">' + lifeHeadline(r) + '</p>' +
       '<p>Last done ' + (l.km !== null ? 'at ' + fmtKm(l.km) + ', ' : '') + new Date(l.at).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) + ' (' + esc(jobRef) + ').' +
       ' Used ' + [typeof r.kmUsed === "number" ? fmtKm(r.kmUsed) + ' of ' + fmtKm(it.km) : '', typeof r.moUsed === "number" ? (Math.round(r.moUsed * 10) / 10) + ' of ' + it.months + ' months' : ''].filter(Boolean).join(' and ') + '.' +
-      ' Due ' + [r.dueKm ? 'at ' + fmtKm(r.dueKm) : '', r.dueAt ? fmtMonth(r.dueAt) : ''].filter(Boolean).join(' or ') + '.</p>';
+      ' ' + (r.check ? 'Usual life ends ' : 'Due ') + [r.dueKm ? 'at ' + fmtKm(r.dueKm) : '', r.dueAt ? fmtMonth(r.dueAt) : ''].filter(Boolean).join(' or ') + '.</p>';
+    if(typeof r.dueInDays === "number"){
+      html += '<p class="car-life-est">' + (typeof r.estPct === "number" ? 'Likely about ' + Math.round(r.estPct * 100) + '% by now. ' : '') +
+        'At about ' + Math.round(L.pace) + ' km a day ' + (r.dueInDays > 0 ? 'it reaches ' + fmtKm(r.dueKm) + ' around ' + fmtMonth(new Date(Date.now() + r.dueInDays * 86400000).toISOString()) + '.' : 'it has probably passed ' + fmtKm(r.dueKm) + ' already.') + '</p>';
+    }
   }
+  html += lookedHTML(L.looked[r.zone]);
   if(r.onJob) html += '<span class="car-q ok">On this job\'s quote</span>';
-  if(edit) html += '<span class="car-life-acts"><button class="link-btn tight" data-action="life-record" data-veh="' + v.id + '" data-item="' + it.id + '">' + (r.status === "unknown" ? 'Record when it was done' : 'Done since? Record it') + '</button>' +
-    (r.status === "unknown" ? '<button class="link-btn tight" data-action="life-na" data-veh="' + v.id + '" data-item="' + it.id + '" data-on="1">Not on this car</button>' : '') + '</span>';
+  var q = lifeQuoteable(r, ctx.job && isOpenJob(ctx.job) ? ctx.job : null);
+  var acts = [];
+  if(q) acts.push('<button class="btn sm primary" data-action="car-quote" data-id="' + q.o.id + '" data-item="' + it.id + '">' + icon("plus") + 'Add to quote</button>');
+  if(edit) acts.push('<button class="link-btn tight" data-action="life-record" data-veh="' + v.id + '" data-item="' + it.id + '">' + (r.status === "unknown" ? 'Record when it was done' : 'Done since? Record it') + '</button>');
+  if(edit && r.status === "unknown") acts.push('<button class="link-btn tight" data-action="life-na" data-veh="' + v.id + '" data-item="' + it.id + '" data-on="1">Not on this car</button>');
+  if(acts.length) html += '<span class="car-life-acts">' + acts.join("") + '</span>';
   return html + '</div>';
 }
 function carDetailHTML(rd, zid){
@@ -3066,7 +3184,7 @@ function carDetailHTML(rd, zid){
   var ctx = rd.ctx, o = ctx.job, quoting = o && o.stage !== "reception" && o.stage !== "pre-inspection" && isOpenJob(o);
   if(rd.mode === "life"){
     var rows = rd.life.items.filter(function(r){ return r.zone === zid; });
-    body = rows.length ? rows.map(function(r){ return lifeItemHTML(r, ctx.v); }).join("")
+    body = rows.length ? rows.map(function(r){ return lifeItemHTML(r, ctx, rd.life); }).join("")
       : '<div class="empty">Nothing in ' + esc(label.toLowerCase()) + ' is on the shop\'s service schedule.' + (can("config") ? ' Add it in Settings → Lists.' : '') + '</div>';
     if(o && isOpenJob(o)) body += '<button class="btn primary car-open" data-action="car-open-job" data-id="' + o.id + '" data-tab="' + (quoting ? "items" : "overview") + '">' + (quoting ? 'Open the quote' : 'Open the job') + '</button>';
     return '<div class="card car-detail">' + head + body + '</div>';
@@ -3076,7 +3194,8 @@ function carDetailHTML(rd, zid){
     var it = r.it, s = CAR_STATUS[it.status], found = it.status === "problem" || it.status === "attention";
     return '<div class="car-check"><div class="car-check-top"><b>' + esc(it.name) + '</b><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
       (it.note ? '<p>' + esc(it.note) + '</p>' : '') +
-      (found && quoting ? (answersFinding(o, it, r.idx) ? '<span class="car-q ok">On the quote</span>' : '<span class="car-q">Not on the quote</span>') : '') + '</div>';
+      (found && quoting ? (answersFinding(o, it, r.idx) ? '<span class="car-q ok">On the quote</span>' : '<span class="car-q">Not on the quote</span>' +
+        (can("additems") ? ' <button class="btn sm" data-action="car-quote-finding" data-id="' + o.id + '" data-i="' + r.idx + '">' + icon("plus") + 'Add to quote</button>' : '')) : '') + '</div>';
   }).join("") : '<div class="empty">This job\'s checklist has nothing for ' + esc(label.toLowerCase()) + '.</div>';
   body += '<div class="h4">On the quote</div>' + (lines.length ? lines.map(function(r){
     var it = r.it, pend = (o.stage === "in-service" || o.stage === "awaiting-payment") && !it.approved;
@@ -3124,7 +3243,6 @@ function carStep(d){
 }
 
 /* ---- the car's details, and service done elsewhere ---- */
-var PAINT_SWATCHES = [["#F1F2EF","White"],["#B9BEC3","Silver"],["#6B7177","Grey"],["#1D2023","Black"],["#A3231D","Red"],["#1F4C8C","Blue"],["#7A5A3C","Brown"]];
 function modalVehicle(c, v){
   if(!can("checkin")){ toast("Ask someone who checks cars in to change this", true); return; }
   var guess = bodyGuess(v.model);
@@ -3218,6 +3336,53 @@ function modalLifeRecord(v, item){
   });
 }
 
+/* ---- a report the customer can keep ----
+   The car's state on one page: what the latest inspection found, what is due
+   by the schedule, and what the workshop recommends. No prices, which are the
+   quotation's job, so any role can print it. */
+function healthReportHTML(ctx){
+  var v = ctx.v, c = ctx.c, o = ctx.job, L = serviceLife(v);
+  var day = function(iso){ return new Date(iso).toLocaleDateString(undefined, {day:"numeric", month:"long", year:"numeric"}); };
+  var checks = o ? carBuckets(o.inspection.map(function(it, idx){ return {it:it, idx:idx, z:zoneOfText(it.name)}; })) : null;
+  var html = '<div class="quote-doc">' +
+    '<div class="qd-head"><div><p class="qd-shop">' + esc(appName()) + '</p>' +
+      [shopField("address"), shopField("phone"), shopField("regNo")].filter(Boolean).map(function(x){ return '<p class="qd-sub">' + esc(x) + '</p>'; }).join("") + '</div>' +
+      '<div class="qd-meta"><p class="qd-no">Vehicle health report</p><p>' + day(new Date().toISOString()) + '</p>' + (o ? '<p>' + esc(o.id) + '</p>' : '') + '</div></div>' +
+    '<div class="qd-parties">' +
+      '<div><h4>Customer</h4><p>' + esc(c.name) + '</p><p>' + esc(c.phone) + '</p></div>' +
+      '<div><h4>Vehicle</h4><p><span class="plate">' + esc(v.plate) + '</span></p><p>' + esc(v.model) + ' \u00b7 ' + bodyLabel(bodyOf(v)) + '</p>' +
+        '<p>' + (L.read.km ? fmtKm(L.read.km) + (L.read.at ? ' on ' + day(L.read.at) : '') : 'No mileage on record') + '</p></div>' +
+      '<div><h4>Prepared by</h4><p>' + esc(me().name) + '</p></div>' +
+    '</div>';
+  var rec = [];
+  if(o) o.inspection.forEach(function(it){
+    if(it.status === "problem" || it.status === "attention") rec.push('<li><span class="badge ' + CAR_STATUS[it.status][1] + '">' + CAR_STATUS[it.status][0] + '</span> ' + esc(it.name) + (it.note ? ' \u2014 ' + esc(it.note) : '') + '</li>');
+  });
+  L.items.forEach(function(r){
+    if(r.status !== "overdue" && r.status !== "soon") return;
+    var tag = r.check ? (r.status === "overdue" ? "Check now" : "Check soon") : CAR_STATUS[r.status][0];
+    rec.push('<li><span class="badge ' + CAR_STATUS[r.status][1] + '">' + tag + '</span> ' + esc(r.item.name) + ' \u2014 ' + lifeHeadline(r) + '</li>');
+  });
+  html += '<h4 class="qd-h">What we recommend</h4>' + (rec.length ? '<ul class="qd-findings">' + rec.join("") + '</ul>' : '<p class="qd-foot qd-none">Nothing needs doing right now.</p>');
+  html += '<h4 class="qd-h">Area by area</h4><table class="qd-table"><thead><tr><th>Area</th><th>Inspection' + (o ? ' (' + esc(o.id) + ')' : '') + '</th><th>Service schedule</th></tr></thead><tbody>' +
+    CAR_ZONES.map(function(z){
+      var ins = checks ? checks[z.id] : [], st = ins.length ? checksStatus(ins) : null;
+      var w = lifeWorst(L.items.filter(function(r){ return r.zone === z.id; }));
+      var lifeTxt = L.status[z.id] === "none" ? '\u2014' : !w ? 'Not fitted' : '<span class="badge ' + CAR_STATUS[w.status][1] + '">' + CAR_STATUS[w.status][0] + '</span> ' + esc(w.item.name) + (w.status === "unknown" ? '' : ' \u00b7 ' + lifeHeadline(w));
+      return '<tr><td>' + esc(z.label) + '</td><td>' + (ins.length ? '<span class="badge ' + CAR_STATUS[st][1] + '">' + CAR_STATUS[st][0] + '</span> ' + carCheckMeta(ins) : '\u2014') + '</td><td>' + lifeTxt + '</td></tr>';
+    }).join("") + '</tbody></table>';
+  html += '<h4 class="qd-h">Service schedule</h4><table class="qd-table"><thead><tr><th>Item</th><th>Last done</th><th class="num">Used</th><th>Next</th></tr></thead><tbody>' +
+    L.items.filter(function(r){ return r.status !== "na"; }).map(function(r){
+      var last = r.last ? (r.last.km !== null ? fmtKm(r.last.km) + ', ' : '') + new Date(r.last.at).toLocaleDateString(undefined, {month:"short", year:"numeric"}) + (r.last.elsewhere ? ' (elsewhere)' : '') : 'No record';
+      var next = r.status === "unknown" ? (r.check ? 'Usually lasts ' : 'Every ') + intervalText(r.item).replace(/^every /, '') : (r.check ? 'Check at ' : '') + [r.dueKm ? fmtKm(r.dueKm) : '', r.dueAt ? fmtMonth(r.dueAt) : ''].filter(Boolean).join(' or ');
+      return '<tr><td>' + esc(r.item.name) + '</td><td>' + last + '</td><td class="num">' + (typeof r.pct === "number" ? Math.round(r.pct * 100) + '%' : '\u2014') + '</td><td>' + next + '</td></tr>';
+    }).join("") + '</tbody></table>';
+  html += '<p class="qd-foot">These are this workshop\'s intervals for local driving, where heat and stop-start traffic wear oil, filters, batteries and wipers faster; your car\'s handbook has the final word. ' +
+    'Parts marked to check are replaced when they measure worn, not on a date. We recommend new tyres at about 3 mm of tread, well before the legal minimum.' +
+    (L.est !== null ? ' Mileage is from your last visit; at your usual pace the car is likely near ' + fmtKm(L.est) + ' now.' : '') + '</p></div>';
+  return html;
+}
+
 /* ---- the 3D layer ----
    three.js is fetched the first time this page opens rather than with the app:
    it is 600KB that no other page needs. It is version-pinned and integrity-
@@ -3231,7 +3396,7 @@ var THREE_SRI = "sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4
    from gh[0] to gh[1]; the roof is painted between roofAt[0] and roofAt[1].
    lift raises everything under the skin for the taller bodies. */
 var CAR_BODIES = {
-  sedan:{x0:-2.28, x1:2.31, fa:1.36, ra:-1.36, wr:0.323, w:0.9, sill:0.215, lift:0, head:0.645, tail:0.8, plate:[0.4,0.6], seats:[0,-0.66],
+  sedan:{x0:-2.28, x1:2.31, fa:1.36, ra:-1.36, wr:0.323, w:0.9, sill:0.215, lift:0, head:0.645, tail:0.8, plate:[0.4,0.6], seats:[0,-0.66], boot:true,
     top:[[-2.28,0.89],[-2.05,0.935],[-1.62,0.955],[-0.5,0.93],[0.6,0.905],[1.0,0.89],[1.5,0.835],[2.0,0.76],[2.31,0.7]],
     roof:[[-1.68,0.95],[-1.45,1.07],[-1.15,1.235],[-0.85,1.36],[-0.45,1.405],[0,1.4],[0.3,1.335],[0.62,1.16],[0.88,0.995],[1.04,0.9]],
     gh:[-1.68,1.04], gw:0.8, roofAt:[-0.85,0.3]},
@@ -3387,6 +3552,21 @@ function car3Blob(T){
   g.fillStyle = r; g.fillRect(0, 0, 256, 128);
   return new T.CanvasTexture(c);
 }
+// A honeycomb mesh for the grille and the lower intake.
+function car3Grille(T){
+  var c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  var g = c.getContext("2d");
+  g.fillStyle = "#0a0c0e"; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = "#424a52"; g.lineWidth = 3;
+  for(var y = 0; y < 10; y++) for(var x = 0; x < 19; x++){
+    var cx = x * 14 + (y % 2 ? 7 : 0), cy = y * 13;
+    g.beginPath();
+    for(var k = 0; k < 6; k++){ var a = Math.PI / 3 * k + Math.PI / 6; g.lineTo(cx + 6.5 * Math.cos(a), cy + 6.5 * Math.sin(a)); }
+    g.closePath(); g.stroke();
+  }
+  var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 1);
+  return t;
+}
 function car3Plate(T, text){
   var c = document.createElement("canvas"); c.width = 512; c.height = 128;
   var g = c.getContext("2d");
@@ -3443,7 +3623,9 @@ function carLoft(T, xs, ringOf, groupOf, warp){
   for(var i = 0; i < xs.length - 1; i++){
     for(var j = 0; j < n; j++){
       var j2 = (j + 1) % n, a = i * n + j, b = i * n + j2, c = a + n, d = b + n;
-      var gi = groupOf((xs[i] + xs[i + 1]) / 2, Math.min(parts[j], parts[j2]));
+      var fy = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1] + pos[d * 3 + 1]) / 4;
+      var fz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2] + pos[d * 3 + 2]) / 4;
+      var gi = groupOf((xs[i] + xs[i + 1]) / 2, Math.min(parts[j], parts[j2]), fy, fz);
       (groups[gi] = groups[gi] || []).push(a, c, b, b, c, d);
     }
   }
@@ -3480,6 +3662,10 @@ function car3Build(T, S, paint){
     dark: new T.MeshStandardMaterial({color:0x3a4046, metalness:0.35, roughness:0.5}),
     plastic: new T.MeshStandardMaterial({color:0x50575e, roughness:0.68}),
     blue: new T.MeshStandardMaterial({color:0x2c5c8f, metalness:0.3, roughness:0.45}),
+    lens: new T.MeshPhysicalMaterial({color:0xffffff, metalness:0, roughness:0.04, clearcoat:1, transparent:true, opacity:0.22}),
+    rimIn: new T.MeshStandardMaterial({color:0x2a2e33, metalness:0.6, roughness:0.4, side:T.DoubleSide}),
+    lampDark: new T.MeshStandardMaterial({color:0x101316, metalness:0.4, roughness:0.25, side:T.DoubleSide}),
+    lens2: new T.MeshPhysicalMaterial({color:0xcfd8e0, metalness:0.9, roughness:0.12, clearcoat:1, emissive:0x9fb4cc, emissiveIntensity:0.25, side:T.DoubleSide}),
     fabric: new T.MeshStandardMaterial({color:0x3d4349, roughness:0.95}),
     fluid: new T.MeshPhysicalMaterial({color:0xe4ebef, roughness:0.15, transparent:true, opacity:0.7}),
     red: new T.MeshStandardMaterial({color:0xb3261e, roughness:0.4}),
@@ -3534,13 +3720,29 @@ function car3Build(T, S, paint){
     return Math.pow(1 - Math.pow(Math.min(1, d), 3.2), 1 / 3.2);
   }
   var openTop = function(x){ return (x > S.gh[0] + 0.12 && x < S.gh[1] - 0.07) || (S.bed && x > S.bed[0] && x < S.bed[1]); };
-  var bodyGeo = carLoft(T, carStations(S.x0, S.x1, END, [S.ra - ar, S.ra + ar, S.fa - ar, S.fa + ar], 0.03), function(x){
+  // Door shut lines and the boot lid, cut into the loft as thin dark bands: a
+  // shape reads as a car once its doors show.
+  var frontDoor = Math.min(S.gh[1] - 0.1, S.fa - ar - 0.03), rearDoor = S.bed ? S.gh[0] + 0.03 : S.ra + ar + 0.04;
+  var pillarB = frontDoor - 0.55 * (frontDoor - rearDoor), seams = [frontDoor, pillarB, rearDoor], boot = S.boot ? S.gh[0] - 0.035 : null, GAP = 0.006;
+  var bodyXs = carStations(S.x0, S.x1, END, [S.ra - ar, S.ra + ar, S.fa - ar, S.fa + ar], 0.03);
+  seams.concat(boot === null ? [] : [boot]).forEach(function(c){
+    bodyXs = bodyXs.filter(function(x){ return x <= c - GAP || x >= c + GAP; }).concat([c - GAP, c + GAP]);
+  });
+  bodyXs.sort(function(a, b){ return a - b; });
+  function inSeam(x, list){ return list.some(function(c){ return Math.abs(x - c) < GAP; }); }
+  var bodyGeo = carLoft(T, bodyXs, function(x){
     var yb = Math.max(sill(x), arch(x)), yt = top(x), w = plan(x) + flare(x), s = ends(x), ym = (yb + yt) / 2;
     if(s < 1){ yb = ym - (ym - yb) * s; yt = ym + (yt - ym) * s; }
     return carRing(yb, yt, Math.max(1e-3, (w - 0.015) * s), Math.max(1e-3, (w - 0.08) * s), 0.05 * s + 1e-3, 0.15 * s + 1e-3, 6);
-  }, function(x, part){
-    // the top is open over the cabin, so the seats show through the glass, and over a pickup's bed
-    return part === 2 && openTop(x) ? 1 : 0;
+  }, function(x, part, y, z){
+    // Open over the cabin and a pickup's bed, so the seats show through the
+    // glass. Dark underneath and in the wheel wells, where no car is painted.
+    // Door lines down the sides, and the boot lid across the top.
+    if(part === 2 && openTop(x)) return 1;
+    if(part === 3) return 3;
+    if(part !== 2 && inSeam(x, seams)) return 2;
+    if(part === 2 && boot !== null && inSeam(x, [boot])) return 2;
+    return 0;
   }, function(p, v){
     // lean the nose back at the bonnet edge and tuck the chin; round off the tail
     var x = p[v], y = p[v + 1], f, hy = S.head - 0.145, ty = S.tail - 0.06;
@@ -3548,7 +3750,8 @@ function car3Build(T, S, paint){
     if(x < S.x0 + 0.38){ f = Math.min(1, (S.x0 + 0.38 - x) / 0.38); p[v] += f * (0.07 * Math.pow(Math.max(0, (y - ty) / 0.2), 2) + 0.05 * Math.pow(Math.max(0, (S.sill + 0.2 - y) / 0.2), 2)); }
   });
   var hide = new T.MeshBasicMaterial({visible:false});
-  var body = new T.Mesh(bodyGeo, [base.paint, hide]);
+  var seamMat = new T.MeshStandardMaterial({color:0x07090a, roughness:0.9, side:T.DoubleSide});
+  var body = new T.Mesh(bodyGeo, [base.paint, hide, seamMat, base.trim]);
   body.castShadow = true; body.receiveShadow = true; root.add(body);
   body.updateMatrixWorld(true);
   var rc = new T.Raycaster(), rv = new T.Vector3(), rd = new T.Vector3();
@@ -3557,6 +3760,40 @@ function car3Build(T, S, paint){
     rc.set(rv.set(end > 0 ? S.x1 + 1 : S.x0 - 1, y, z), rd.set(-end, 0, 0));
     var h = rc.intersectObject(body, false)[0];
     return h ? h.point.x : end > 0 ? S.x1 : S.x0;
+  }
+  /* A lamp as a curved panel lying on the skin. Rays are swept round the
+     corner from a point inside it, so the panel follows the bodywork whatever
+     the shape; its outline grows from the inner end to the outer, and rises a
+     little, the way modern lamps sweep back. "end" is +1 for the nose, -1 for
+     the tail. */
+  function lamp(end, sd, y, a0, a1, h0, h1, rise, lift, key){
+    var NU = 26, NV = 6, cx = end > 0 ? S.x1 - 0.34 : S.x0 + 0.34, cz = sd * (S.w - 0.34), pos = [], idx = [];
+    for(var i = 0; i <= NU; i++){
+      var u = i / NU, ang = a0 + (a1 - a0) * u, h = h0 + (h1 - h0) * Math.sin(u * Math.PI / 2), yc = y + rise * u;
+      var dx = end * Math.cos(ang), dz = sd * Math.sin(ang);
+      for(var j = 0; j <= NV; j++){
+        var yy = yc + h * (j / NV - 0.5) * (1 - 0.35 * Math.pow(2 * Math.abs(u - 0.5), 4));
+        rc.set(rv.set(cx + dx * 2, yy, cz + dz * 2), rd.set(-dx, 0, -dz));
+        var hit = rc.intersectObject(body, false)[0];
+        if(hit){ var nrm = hit.face.normal; pos.push(hit.point.x + nrm.x * lift, hit.point.y + nrm.y * lift, hit.point.z + nrm.z * lift); }
+        else pos.push(cx + dx * 0.34, yy, cz + dz * 0.34);
+      }
+    }
+    for(i = 0; i < NU; i++) for(var k = 0; k < NV; k++){
+      var a = i * (NV + 1) + k, b = a + 1, c = a + NV + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    var g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var m = add(g, key, "lights");
+    m.material = M("lights", key); m.castShadow = false;
+    return m;
+  }
+  // Where the skin is on the flank, at a length and a height, on side +1 or -1.
+  function flank(x, y, sd){
+    rc.set(rv.set(x, y, sd * (S.w + 1)), rd.set(0, 0, -sd));
+    var h = rc.intersectObject(body, false)[0];
+    return h ? h.point.z : sd * (S.w - 0.05);
   }
   if(S.bed) shell.push(add(box(S.bed[1] - S.bed[0], 0.04, (S.w - 0.1) * 2), "trim", null, [(S.bed[0] + S.bed[1]) / 2, S.sill + 0.42, 0]));
 
@@ -3595,13 +3832,15 @@ function car3Build(T, S, paint){
       if(wx > 0) g.rotation.y = 0.12;
       root.add(g);
       add(tyreGeo, "rubber", "tyres", null, null, g);
-      add(cyl(0.218, 0.218, 0.2, "z"), "dark", "tyres", null, null, g);
+      var barrel = new T.CylinderGeometry(0.218, 0.218, 0.2, 40, 1, true); barrel.rotateX(Math.PI / 2);
+      add(barrel, "rimIn", "tyres", null, null, g);
       add(new T.TorusGeometry(0.206, 0.016, 10, 48), "alu", "tyres", [0, 0, side * 0.088], null, g);
       for(var s = 0; s < 5; s++){
         var a = s / 5 * Math.PI * 2;
-        add(box(0.17, 0.034, 0.026), "alu", "tyres", [Math.cos(a) * 0.112, Math.sin(a) * 0.112, side * 0.076], [0, 0, a], g);
+        [-0.1, 0.1].forEach(function(o){ add(box(0.165, 0.021, 0.024), "alu", "tyres", [Math.cos(a + o) * 0.113, Math.sin(a + o) * 0.113, side * 0.076], [0, 0, a + o * 0.55], g); });
       }
       add(cyl(0.052, 0.058, 0.04, "z"), "alu", "tyres", [0, 0, side * 0.078], null, g);
+      add(cyl(0.03, 0.03, 0.012, "z"), "dark", "tyres", [0, 0, side * 0.1], null, g);
       add(cyl(0.175, 0.175, 0.024, "z"), "steel", "brakes", [0, 0, side * 0.01], null, g);
       add(cyl(0.085, 0.085, 0.05, "z"), "dark", "brakes", [0, 0, side * 0.02], null, g);
       var ca = Math.PI * 0.78;
@@ -3635,8 +3874,8 @@ function car3Build(T, S, paint){
   add(box(0.44, 0.34, 0.64), "steel", "engine", [1.52, 0.47, -0.02], null, front);
   add(box(0.38, 0.09, 0.6), "alu", "engine", [1.52, 0.685, -0.02], null, front);
   add(box(0.32, 0.055, 0.54), "dark", "engine", [1.52, 0.755, -0.02], null, front);
-  [-0.21, -0.07, 0.07, 0.21].forEach(function(z){ add(cyl(0.021, 0.021, 0.07), "dark", "engine", [1.52, 0.8, z - 0.02], null, front); });
-  add(cyl(0.03, 0.03, 0.024), "dark", "engine", [1.59, 0.79, 0.16], null, front);
+  [-0.21, -0.07, 0.07, 0.21].forEach(function(z){ add(cyl(0.021, 0.021, 0.05), "dark", "engine", [1.52, 0.79, z - 0.02], null, front); });
+  add(cyl(0.03, 0.03, 0.02), "dark", "engine", [1.59, 0.79, 0.16], null, front);
   add(box(0.12, 0.12, 0.5), "plastic", "engine", [1.25, 0.6, -0.02], null, front);
   add(box(0.36, 0.07, 0.54), "dark", "engine", [1.52, 0.27, -0.02], null, front);
   add(cyl(0.046, 0.046, 0.1, "x"), "blue", "engine", [1.79, 0.38, 0.18], null, front);
@@ -3675,18 +3914,38 @@ function car3Build(T, S, paint){
   /* lights */
   var tailH = S.tail - B.tail;
   [1, -1].forEach(function(side){
-    add(box(0.12, 0.07, 0.36), "head", "lights", [skin(1, S.head, side * (S.w - 0.35)) - 0.035, S.head, side * (S.w - 0.35)], [0, side * -0.38, -0.55]);
-    add(box(0.07, 0.085 + Math.max(0, tailH) * 0.6, 0.42), "tail", "lights", [skin(-1, S.tail, side * (S.w - 0.35)) + 0.025, S.tail, side * (S.w - 0.35)], [0, side * 0.32, S.lift > 0.1 ? 0.08 : 0.25]);
+    // headlamp: a dark bezel, the lamp inside it, and a light strip along its lower edge
+    lamp(1, side, S.head, 0.18, 1.18, 0.075, 0.1, 0.03, 0.004, "lampDark");
+    lamp(1, side, S.head + 0.004, 0.22, 1.12, 0.05, 0.072, 0.03, 0.006, "lens2");
+    lamp(1, side, S.head - 0.024, 0.24, 1.08, 0.009, 0.012, 0.03, 0.008, "head");
+    // tail lamp wrapping from the back onto the side
+    lamp(-1, side, S.tail, 0.12, 1.12, 0.06, 0.085, 0.015, 0.004, "lampDark");
+    lamp(-1, side, S.tail, 0.16, 1.06, 0.042, 0.064, 0.015, 0.006, "tail");
     add(cyl(0.032, 0.032, 0.03, "x"), "head", "lights", [skin(1, S.sill + 0.115, side * (S.w - 0.28)) - 0.004, S.sill + 0.115, side * (S.w - 0.28)]);
   });
+  // a light bar across the tail, as most cars now carry
+  if(!S.bed) add(box(0.02, 0.022, (S.w - 0.6) * 2), "tail", "lights", [skin(-1, S.tail + 0.012, 0) + 0.008, S.tail + 0.012, 0]);
 
   /* wipers, and the mirror glass */
   var cowl = top(g1 - 0.04);
   [0.27, -0.18].forEach(function(z){ add(box(0.016, 0.014, 0.52), "trim", "glass", [g1 - 0.04, cowl + 0.01, z], [0, 0.14, 0.5]); });
   var mx = g1 - 0.18, my = top(mx) + 0.09;
   [1, -1].forEach(function(side){
-    shell.push(add(box(0.13, 0.085, 0.16), "paint", null, [mx, my, side * S.w]));
-    add(box(0.005, 0.07, 0.13), "chrome", "glass", [mx - 0.07, my, side * S.w]);
+    var fz = Math.abs(flank(mx, top(mx) - 0.04, side)), mz = fz + 0.085;
+    var cap = new T.SphereGeometry(1, 22, 14); cap.scale(0.075, 0.05, 0.095);
+    shell.push(add(cap, "paint", null, [mx, my - 0.015, side * mz]));
+    shell.push(add(box(0.06, 0.028, mz - fz), "trim", null, [mx + 0.012, my - 0.05, side * (fz + (mz - fz) / 2)]));
+    var glassG = new T.SphereGeometry(1, 18, 12); glassG.scale(0.006, 0.043, 0.085);
+    add(glassG, "chrome", "glass", [mx - 0.07, my - 0.015, side * mz]);
+  });
+  [1, -1].forEach(function(sd){
+    [pillarB + 0.13, rearDoor + 0.13].forEach(function(hx){
+      var hy = top(hx) - 0.1;
+      shell.push(add(box(0.15, 0.024, 0.02), "chrome", null, [hx, hy, flank(hx, hy, sd) + sd * 0.006]));
+    });
+    var line = [];
+    for(var bx = g1 - 0.12; bx > S.gh[0] + 0.1; bx -= 0.15){ var by = top(bx) - 0.012; line.push([bx, by, flank(bx, by, sd) + sd * 0.004]); }
+    if(line.length > 2) shell.push(tube(line, 0.006, "chrome", null));
   });
 
   /* cabin and air-con: the dashboard and the HVAC box behind it, the cabin
@@ -3722,7 +3981,13 @@ function car3Build(T, S, paint){
     m.position.set(p[0], p[1], 0); m.rotation.y = p[2];
     root.add(m); shell.push(m); plates.push(m);
   });
-  shell.push(add(box(0.04, 0.13 + (S.head - B.head) * 0.5, 0.78), "trim", null, [skin(1, S.head - 0.145, 0) - 0.006, S.head - 0.145, 0], [0, 0, -0.25]));
+  var meshTex = car3Grille(T), grilleMat = new T.MeshStandardMaterial({map:meshTex, roughness:0.55, metalness:0.4});
+  var gy = S.head - 0.13, gh = 0.13 + (S.head - B.head) * 0.5, gx = skin(1, gy, 0);
+  var grille = new T.Mesh(new T.BoxGeometry(0.03, gh, 0.82), [grilleMat, base.trim, base.trim, base.trim, base.trim, base.trim]);
+  grille.position.set(gx - 0.008, gy, 0); grille.rotation.z = -0.25; root.add(grille); shell.push(grille);
+  shell.push(add(box(0.012, 0.012, 0.84), "chrome", null, [gx + 0.002, gy + gh / 2, 0], [0, 0, -0.25]));
+  var iy = S.sill + 0.17, intake = new T.Mesh(new T.BoxGeometry(0.03, 0.1, 1.0), [grilleMat, base.trim, base.trim, base.trim, base.trim, base.trim]);
+  intake.position.set(skin(1, iy, 0) - 0.01, iy, 0); root.add(intake); shell.push(intake);
 
   var xray = new T.ShaderMaterial({
     uniforms:{uColor:{value:new T.Color(0x5f665b)}},
@@ -3730,13 +3995,14 @@ function car3Build(T, S, paint){
     fragmentShader:"uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(uColor, 0.035 + f * 0.82);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}",
     transparent:true, depthWrite:false
   });
-  return {root:root, mats:mats, pick:pick, shell:shell, body:body, house:house, hide:hide, base:base, wind:wind, xray:xray, plates:plates, S:S};
+  return {root:root, mats:mats, pick:pick, shell:shell, body:body, house:house, hide:hide, base:base, wind:wind, xray:xray, plates:plates, S:S, seam:seamMat, extra:[seamMat, grilleMat, meshTex]};
 }
 function car3Dispose(car){
   car.root.traverse(function(o){ if(o.geometry) o.geometry.dispose(); });
   Object.keys(car.base).forEach(function(k){ car.base[k].dispose(); });
   Object.keys(car.mats).forEach(function(z){ car.mats[z].forEach(function(m){ m.dispose(); }); });
   car.xray.dispose(); car.hide.dispose();
+  (car.extra || []).forEach(function(m){ m.dispose(); });
   car.plates.forEach(function(m){ if(m.material.map) m.material.map.dispose(); m.material.dispose(); });
 }
 
@@ -3769,7 +4035,9 @@ function car3Sync(rd){
     if(!gi) c = null;
     if(z === sel && !c){ c = green; gi = 0.35; }
     k.mats[z].forEach(function(m){
-      if(c){ m.emissive.set(c); m.emissiveIntensity = gi; } else { m.emissive.copy(m.userData.em); m.emissiveIntensity = m.userData.ei; }
+      // On black rubber or bright metal a full glow reads as the part's colour, not a warning.
+      var f = {rubber:0.15, alu:0.35, rimIn:0.35, chrome:0.5}[m.userData.key] || 1;
+      if(c){ m.emissive.set(c); m.emissiveIntensity = gi * f; } else { m.emissive.copy(m.userData.em); m.emissiveIntensity = m.userData.ei; }
       m.userData.glow = m.emissiveIntensity;
       // In x-ray the picked area stays solid and the rest steps back.
       var dim = x && sel && z !== sel, op = m === car.wind && x ? 0.28 : m.userData.op;
@@ -3784,7 +4052,7 @@ function car3Sync(rd){
   k.flagged = Object.keys(k.mats).filter(function(z){ return glow[rd.status[z]]; });
   k.pulseUntil = performance.now() + 4000;
   car.xray.uniforms.uColor.value.set(tok("--text-secondary", "#5F665B"));
-  car.body.material = x ? [car.xray, car.hide] : [car.base.paint, car.hide];
+  car.body.material = x ? [car.xray, car.hide, car.hide, car.hide] : [car.base.paint, car.hide, car.seam, car.base.trim];
   car.house.material = x ? [car.xray, car.xray, car.wind, car.hide] : [car.base.paint, car.base.glass, car.wind, car.hide];
   car.body.castShadow = car.house.castShadow = !x;
   car.shell.forEach(function(m){ m.visible = !x; });
@@ -4052,7 +4320,7 @@ function serviceCardHTML(){
 function scheduleCardHTML(){
   var rows = schedule().map(function(it){
     var links = (it.parts || []).length + (it.services || []).length, z = carZone(it.zone);
-    return '<div class="line"><div class="l"><span>' + esc(it.name) + '</span><small>' + esc(z ? z.label : "") + ' \u00b7 ' + esc(intervalText(it)) + '</small></div>' +
+    return '<div class="line"><div class="l"><span>' + esc(it.name) + '</span><small>' + esc(z ? z.label : "") + ' \u00b7 ' + (it.check ? 'usually lasts ' : '') + esc(intervalText(it)) + (it.check ? ' \u00b7 replaced on condition' : '') + '</small></div>' +
       '<div class="r">' + (links ? '<span class="badge b-neutral">' + links + ' link' + (links === 1 ? '' : 's') + '</span>' : '<span class="badge b-amber" title="No part or service counts as doing it">Not linked</span>') +
       '<button class="btn sm" data-action="sched-edit" data-id="' + it.id + '">Edit</button>' +
       '<button class="icon-btn" data-action="sched-remove" data-id="' + it.id + '" aria-label="Remove">' + icon("trash") + '</button></div></div>';
@@ -4072,6 +4340,7 @@ function modalScheduleItem(it){
     '<div class="field-row">' + field("Every (km)", '<input type="number" name="km" min="0" step="1" value="' + (cur.km || "") + '" placeholder="40000">') +
       field("Or every (months)", '<input type="number" name="months" min="0" step="1" value="' + (cur.months || "") + '" placeholder="24">') + '</div>' +
     '<p class="img-note" style="margin:-4px 0 12px">Leave one blank to go by the other alone.</p>' +
+    field("Replaced", '<select name="check">' + opt("", "On schedule, when it falls due", !cur.check) + opt("1", "On condition \u2014 the interval is its usual life", !!cur.check) + '</select>') +
     '<div class="field"><label>Counts as done when a job has</label><div class="sched-links">' +
       '<span class="h">Parts</span>' + DB.inventory.map(function(p){ return tick("part", p.sku, p.name, (cur.parts || []).indexOf(p.sku) > -1); }).join("") +
       '<span class="h">Services</span>' + services().map(function(sv){ return tick("svc", sv.id, sv.name, (cur.services || []).indexOf(sv.id) > -1); }).join("") +
@@ -4084,7 +4353,7 @@ function modalScheduleItem(it){
     if(!km && !months) return "Give a distance, a time, or both.";
     // A service since removed from the price list stays linked, so past jobs that used it still count.
     var known = services().map(function(sv){ return sv.id; });
-    var next = {id:it ? it.id : uid("sc"), name:name, zone:fd.get("zone"), km:Math.round(km), months:Math.round(months),
+    var next = {id:it ? it.id : uid("sc"), name:name, zone:fd.get("zone"), km:Math.round(km), months:Math.round(months), check:fd.get("check") === "1",
       parts:fd.getAll("part"), services:fd.getAll("svc").concat((cur.services || []).filter(function(id){ return known.indexOf(id) < 0; }))};
     setSchedule(it ? schedule().map(function(x){ return x.id === it.id ? next : x; }) : schedule().concat([next]));
     toast(it ? "Schedule updated" : name + " added to the schedule");
@@ -4227,7 +4496,14 @@ var TIMING_GROUPS = [
            ["lockSeconds","Seconds an account stays locked","second"]]},
   {title:"Service life", perm:"config",
    note:"When a part on the car view turns amber, as the share of its interval used. It turns red at 100%.",
-   fields:[["serviceSoon","Warn when this much is used","%",99]]}
+   fields:[["serviceSoon","Warn when this much is used","%",99],
+           ["mileageStale","Days before a mileage reading counts as old","day"]]},
+  {title:"Insights", perm:"config",
+   note:"What the Insights page counts as a lapsed regular, and how little stock cover it flags.",
+   fields:[["lapsedVisits","Visits before a customer counts as a regular","visit"],
+           ["lapsedDays","Days away before a regular counts as lapsed","day"],
+           ["coverThin","Days of stock cover that count as running thin","day"],
+           ["coverUrgent","Days of stock cover that count as urgent","day"]]}
 ];
 function timingCardsHTML(perm){
   return TIMING_GROUPS.map(function(g, gi){
@@ -4344,7 +4620,7 @@ function modalNewOrder(pre){
 /* --- customer & vehicle --- */
 function modalNewCustomer(){
   var body = '<div class="field-row">' + field("Name", '<input type="text" name="name" required placeholder="Tan Wei Ling">') + field("Phone", '<input type="tel" name="phone" required placeholder="9123 4567">') + '</div>' +
-    field("Membership tier", '<select name="tier">' + ["Standard","Silver","Gold"].map(function(t){ return opt(t,t); }).join("") + '</select>') +
+    field("Membership tier", '<select name="tier">' + listOf("tiers").map(function(t){ return opt(t,t); }).join("") + '</select>') +
     '<div class="group-box"><div class="field-row">' + field("Plate number", '<input type="text" name="plate" required placeholder="SGP 1234 A">') + field("Make and model", '<input type="text" name="model" required placeholder="Honda Jazz 2020">') + '</div></div>';
   openModal("Add customer", body, "Add customer", function(fd){
     var phone = fd.get("phone").trim();
@@ -4362,9 +4638,9 @@ function modalAddVehicle(c){
 }
 
 /* --- order items --- */
-function modalAddPart(o){
+function modalAddPart(o, pick){
   var parts = DB.inventory.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
-  var body = field("Part", '<select name="sku" required>' + parts.map(function(p){ return opt(p.sku, p.name + " · " + avail(p) + " available" + (can("price") ? " · " + money(p.price) : "")); }).join("") + '</select>') +
+  var body = field("Part", '<select name="sku" required>' + parts.map(function(p){ return opt(p.sku, p.name + " · " + avail(p) + " available" + (can("price") ? " · " + money(p.price) : ""), p.sku === pick); }).join("") + '</select>') +
     field("Quantity", '<input type="number" name="qty" min="1" step="1" value="1" required>');
   openModal("Add part", body, "Add to quote", function(fd){
     var p = part(fd.get("sku")), qty = parseInt(fd.get("qty"), 10);
@@ -4382,14 +4658,14 @@ function modalAddPart(o){
    means a technician — who cannot see prices — still adds a priced line, so the
    quote is not held up waiting for an advisor. "Something else" keeps the old
    free-text box for genuine one-offs. */
-function modalAddLabor(o, prefill, findingIdx){
-  var priced = can("price"), list = services();
+function modalAddLabor(o, prefill, findingIdx, pick){
+  var priced = can("price"), list = services(), picked = !!pick && list.some(function(sv){ return sv.id === pick; });
   var opts = list.map(function(sv){
-    return opt(sv.id, sv.name + (priced ? " \u00b7 " + money(sv.price) : ""));
+    return opt(sv.id, sv.name + (priced ? " \u00b7 " + money(sv.price) : ""), sv.id === pick);
   }).join("");
-  var custom = opt("__custom", list.length ? "Something else\u2026" : "Describe the work\u2026", !list.length || !!prefill);
+  var custom = opt("__custom", list.length ? "Something else\u2026" : "Describe the work\u2026", (!list.length || !!prefill) && !picked);
   var body = field("Work", '<select name="service">' + opts + custom + '</select>') +
-    '<div id="svCustom"' + ((list.length && !prefill) ? ' hidden' : '') + '>' +
+    '<div id="svCustom"' + ((list.length && !prefill) || picked ? ' hidden' : '') + '>' +
       field("Description", '<input type="text" name="name" placeholder="Labor: wheel alignment" value="' + esc(prefill || "") + '">') +
       (priced ? '<div class="field-row">' + field("Price to customer", '<input type="number" name="price" min="0" step="1" placeholder="80">') + '<div data-cost>' + field("Internal cost", '<input type="number" name="cost" min="0" step="1" value="0">') + '</div></div>' : '') +
     '</div>' +
@@ -4754,6 +5030,7 @@ document.addEventListener("click", function(e){
     }
     case "take-payment":
       if(o.items.some(function(i){ return !i.approved; })){ toast("Approve or remove the extra work before payment", true); break; }
+      if(o.items.some(function(i){ return i.needsPrice; })){ toast("A line still needs a price before the customer can pay", true); break; }
       if(!o.items.length){ toast("This order has no items to charge", true); break; }
       modalPayment(o); break;
     case "add-part": modalAddPart(o); break;
@@ -4803,6 +5080,20 @@ document.addEventListener("click", function(e){
       toast(el.dataset.on === "1" ? ni.name + " left off for " + nv.v.plate : ni.name + " is back on the schedule"); refresh();
       break;
     }
+    case "car-quote": {
+      var qo = order(el.dataset.id), qi = schedule().filter(function(x){ return x.id === el.dataset.item; })[0];
+      if(!qo || !qi || !allowedOrder(qo)) break;
+      var qsv = (qi.services || []).map(service).filter(Boolean)[0];
+      if(qsv) modalAddLabor(qo, null, null, qsv.id);
+      else { var qp = (qi.parts || []).map(part).filter(Boolean)[0]; if(qp) modalAddPart(qo, qp.sku); }
+      break;
+    }
+    case "car-quote-finding": {
+      var fo = order(el.dataset.id), fi = fo ? fo.inspection[+el.dataset.i] : null;
+      if(fo && fi && allowedOrder(fo)) modalAddLabor(fo, "Repair: " + fi.name, +el.dataset.i);
+      break;
+    }
+    case "car-report": { var rc = carContext(); if(rc) openDoc("Vehicle health report", healthReportHTML(rc)); break; }
     case "sched-add": if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; } modalScheduleItem(); break;
     case "sched-edit": if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; } modalScheduleItem(schedule().filter(function(x){ return x.id === el.dataset.id; })[0]); break;
     case "sched-remove": {
@@ -4922,7 +5213,7 @@ document.addEventListener("change", function(e){
   if(el.dataset.action === "discount"){ o.discount = Math.max(0, Math.round(Number(el.value)||0)); if(o.discount > totals(o).sub) o.discount = totals(o).sub;
     var pct = timing("discountCap");
     var capD = Math.floor(totals(o).sub * pct / 100);
-    if(!can("cost") && o.discount > capD){ o.discount = capD; toast("Advisors can give up to " + pct + "% (" + money(capD) + "). Ask a manager for more.", true); }
+    if(!can("discount") && o.discount > capD){ o.discount = capD; toast("Your role can discount up to " + pct + "% (" + money(capD) + "). Ask someone who can go further.", true); }
     if(o.quoteStatus === "sent") o.quoteStatus = "draft"; log(o, "Discount set to " + money(o.discount)); refresh(); }
 });
 document.addEventListener("input", function(e){

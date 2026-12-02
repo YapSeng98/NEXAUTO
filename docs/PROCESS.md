@@ -191,15 +191,20 @@ was never the shop's money to keep.
 
 The car view's **Service life** shows, for one car, how much of each scheduled
 wear part's interval has been used. The schedule is the shop's own, in
-**Settings → Lists**; the defaults are generic and meant to be changed.
+**Settings → Lists**. The defaults are set for hot, humid, stop-start driving
+from the sources at the end of this section, and are meant to be changed: the
+maker's schedule for a given engine has the final word.
 
 | Question | Answer |
 |---|---|
-| What is the car's mileage? | The highest odometer reading on record: any check-in, declined jobs included, or a record of work done elsewhere. With no job open and the last reading over 30 days old, the page says the real figure is higher |
+| What is the car's mileage? | The highest odometer reading on record: any check-in, declined jobs included, or a record of work done elsewhere |
+| And where is it likely to be now? | With two readings a month or more apart, the car's own pace in km a day gives an estimate of today's mileage, and a forecast of the month each distance item falls due. The bars stay on the recorded reading; the estimate is shown beside them, labelled as one. With one reading, no estimate is made |
 | When was a part last done? | The latest job for this car whose work was done — **Completed** or **Awaiting payment** — with an approved line for a part or service linked to the item. A declined job, or extra work the customer never approved, does not count |
 | And if it was done elsewhere? | Staff record the month and, for a distance item, the odometer. It counts when it is more recent than any job here; a later job here takes over. A record that contradicts a reading before or after it is refused |
 | How is the share worked out? | Distance used ÷ interval, and time used ÷ interval, and the larger of the two — whichever comes first. Time is measured to the calendar date the item falls due |
 | What colour is it? | Red at 100% or more. Amber from the shop's warning line (80% unless changed in **Settings → Timing**). Green below that |
+| Parts replaced on wear? | Brake pads, tyres, shock absorbers, wiper blades and the battery are marked **on condition**: they are changed when they measure worn, not on a date. Their interval is a usual life, and past it the page says "past its usual life — check it" instead of "overdue" |
+| What did the last inspection say? | Each item shows the latest inspection of its area of the car: the result, the point, its note, the job and the mileage |
 | What if nothing is on record? | **No record** — never a percentage. If the car is past a full interval, it says the part has fallen due at least that many times since new, and suggests asking |
 | A part the car does not have? | **Not on this car** takes the item out of that car's reckoning, and can be undone |
 | What about the job in the workshop now? | Its lines are flagged **On this job's quote**, and count once the work is done |
@@ -207,6 +212,34 @@ wear part's interval has been used. The schedule is the shop's own, in
 Each area of the car takes its worst item: overdue, then due soon, then no
 record, then fine. "No record" outranks fine on purpose: a part nobody can vouch
 for is worth a question. An area with nothing scheduled says so.
+
+From the car view, anything due goes on the job in the workshop with **Add to
+quote**, which opens the usual form with the linked service or part already
+picked; and **Health report for the customer** prints the car's state on one
+page, without prices.
+
+### Where the default intervals come from
+
+Researched for a hot, humid city with mostly stop-start driving. Where sources
+disagree, the default takes the shorter, "whichever comes first" reading.
+
+| Item | Default | Basis |
+|---|---|---|
+| Engine oil and filter | 10,000 km or 6 months | Singapore manuals and workshops put stop-start city driving at 10,000 km or 6 months and warn against long-life intervals in this traffic ([Revol](https://www.revol.com.sg/glossary/oil-change/), [Torque](https://www.torque.com.sg/27643/can-extend-cars-oil-change-interval/), [Eathealthy](https://eathealthy365.com/a-singapore-car-maintenance-schedule/), [Liqui Moly](https://www.liqui-moly.com/en/us/products/tips-and-topics/when-are-shortened-oil-change-intervals-useful.html)) |
+| Brake fluid | 40,000 km or 2 years | Two years is the common benchmark for DOT 4 when the handbook is silent ([Cars.com](https://www.cars.com/articles/how-often-should-i-refill-my-brake-fluid-1420682927143/), [YourMechanic](https://www.yourmechanic.com/article/how-often-should-brake-fluid-be-changed)) |
+| Brake pads | about 40,000 km, on condition | Pads typically last around 50,000 km and makers set inspections rather than intervals ([Haynes](https://haynes.com/en-gb/tips-tutorials/what-is-lifespan-brakes), [Jax Tyres](https://www.jaxtyres.com.au/knowledge/services-repairs/brake-service)) |
+| Tyres | about 50,000 km or 5 years, on condition | Replaced on tread depth: 1.6 mm is the legal minimum in Singapore, and about 3 mm is the advised point ([Bridgestone](https://www.bridgestone.com.sg/en/tyre-clinic/drivers-essential/how-to-check-your-tyre-tread), [Torque](https://www.torque.com.sg/?p=65078)) |
+| Wheel alignment | 10,000 km or 1 year | A yearly check, or every 10,000–15,000 km ([Continental](https://www.continental-tires.com/products/b2c/tire-knowledge/wheel-alignment/), [Firestone](https://www.firestonecompleteautocare.com/blog/alignment/is-it-time-for-a-wheel-alignment/)) |
+| Battery | 2 years, on condition | Two to three years in Singapore and Malaysia heat; test it from about two years ([GetGo](https://getgo.sg/blog/car-battery-replacement-guide), [Motorist](https://www.motorist.my/article/6281/why-malaysia-s-heat-kills-your-car-battery)) |
+| Wiper blades | 6 months, on condition | Six to twelve months, nearer six where the sun is hot ([Mavis](https://www.mavis.com/learning-center/know-replace-wiper-blades/), [NAPA](https://knowhow.napaonline.com/wiper-blade-replacement/)) |
+| Cabin air filter | 10,000 km or 1 year | About a year normally; 10,000–12,000 km in dusty or humid air, where a damp filter grows mould ([Cars.com](https://www.cars.com/articles/whats-a-cabin-air-filter-and-when-should-you-replace-it-1420668943312), [Filterbuy](https://filterbuy.com/resources/filters/cabin/how-often-to-change/)) |
+| Timing belt | 100,000 km or 5 years | 60,000–160,000 km by maker, ideally changed by five years; chain engines have no interval, which **Not on this car** covers ([Bosch](https://www.boschcarservice.com/ie/en/services/timing-belt-replacement/), [Carsales](https://www.carsales.com.au/editorial/details/advice-when-do-i-need-to-replace-my-timing-belt-116152)) |
+| Shock absorbers | about 80,000 km, on condition | No published interval turned up; kept as a usual life that prompts a check |
+
+Coolant is not on the default schedule because the sample catalogue has no part
+or service for it; long-life coolant runs about 3–5 years by maker
+([Jalopnik](https://jalopnik.com/2003228/how-often-to-change-coolant/)), and a shop
+that does it adds the item and links its own service.
 
 ## 4. Follow-ups
 
