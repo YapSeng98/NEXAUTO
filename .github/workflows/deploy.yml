@@ -97,6 +97,9 @@ jobs:
   deploy:
     name: Publish
     needs: build
+    # Without always(), a skipped approval earlier in the chain (always the case
+    # for dev) would skip publishing too, even though the build succeeded.
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       pages: write
