@@ -162,7 +162,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 811 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 811 passed, 0 failed`. It runs in three parts, each in a fresh process, because one process holding every simulated window runs out of memory; `SHARD=2/3 node tests/suite.js` runs one part on its own.
 
 ## Making it your own
 

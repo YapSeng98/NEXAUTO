@@ -68,6 +68,26 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Dev, UAT and production | 8 | 8 |
 | The dashboard hero | 11 | 11 |
 
+## Every label readable on a phone, and a light studio (v0.31.1)
+
+Every page checked at phone width (390 px) in light and dark, in a real browser.
+
+- **Small text is darker in light and lighter in dark**, so secondary labels
+  clear the 4.5:1 contrast line; the dark hero's faint labels were lifted too.
+- **Tables become cards on a phone**: each row a card with the name across the
+  top and its figures labelled beneath, two or three to a line. Inventory had
+  been squeezing part names to one word a line and pushing columns off screen.
+  Each cell is labelled from its column by `labelTables()` after every render.
+- **Search boxes take their own row on a phone**, so their hint shows whole.
+- **Job rows break between facts**, never inside a name or "1 issue".
+- **The hero follows the theme**: a pale grey studio in light, dark in dark.
+- The car's caption in the hero wraps on a phone instead of cutting the model
+  short; the demo sign-in names and the workshop's paperwork wording are larger.
+- **The suite runs in three parts.** One process holding all ~800 simulated
+  windows ran out of its 8 GB of memory at section 56. `npm test` now runs
+  `tests/run.js`, which runs every third section in each of three fresh
+  processes and adds them up: the same 811 checks, in 2.5 minutes instead of 3.
+
 ## A studio look, and the car up front (v0.31.0)
 
 11 new checks; 811 in all.

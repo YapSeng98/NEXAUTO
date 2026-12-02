@@ -111,7 +111,9 @@ refresh, then the phone touch-target block, then the v0.25 visual pass, the
 v0.26 layout pass, the v0.27 car view, and last the **v0.31 studio** layer:
 frosted glass panels (`--glass`, `--glass-line`), large light numbers, pill
 buttons, the pill navigation across the top from 1100px wide, and the dashboard
-hero, which stays a dark studio in both themes. Editing a base rule to change an
+hero, a pale grey studio in light and a dark one in dark (its colours are the
+`--hero-*` tokens). Under 640px wide every table in a page turns into one card
+per row, its cells labelled from their column headings by `labelTables()`. Editing a base rule to change an
 appearance usually means a later layer is already overriding it — add to the
 last layer instead. The hero's class is `dash-hero`, not `hero`: the
 "Revenue today" tile is already `kpi hero`, and a shared name gave it the hero's

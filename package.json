@@ -4,7 +4,7 @@
   "description": "NEXAUTO: workshop operations app for auto repair shops (demo)",
   "private": true,
   "scripts": {
-    "test": "node --max-old-space-size=8192 tests/suite.js"
+    "test": "node tests/run.js"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

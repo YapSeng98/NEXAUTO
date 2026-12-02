@@ -54,11 +54,14 @@ function app(storage,opts={}){
 // Windows built inside a check are closed when it ends. Ones built at section
 // scope are shared by later checks, so they sit below the mark and survive.
 const OPEN=[];
-function T(name,fn){if(process.env.TRACE)console.error('> '+section+' | '+name);const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
+function T(name,fn){if(!inShard)return;if(process.env.TRACE)console.error('> '+section+' | '+name);const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
 // A section's shared windows are done with once the next section starts. Left
 // open, every section's window lived to the end of the run and the suite ran
 // out of memory as it grew.
-function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;}
+// SHARD=k/n runs every n-th section, starting at the k-th, so tests/run.js can split
+// the suite across fresh processes: one process holding ~800 windows runs out of memory.
+const SHARD=(process.env.SHARD||'').split('/').map(Number);let sectionNo=0,inShard=true;
+function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;sectionNo++;inShard=!SHARD[1]||sectionNo%SHARD[1]===SHARD[0]%SHARD[1];}
 
 // ============ 1. CHECK-IN ============
 S('1 Check-in');
@@ -1342,5 +1345,5 @@ T('No script errors',()=>{const b=app();b.go('orders');b.go('dashboard');b.click
 // ============ REPORT ============
 let cur='';let pass=0,fail=0;
 for(const [s,n,r,e] of results){ if(s!==cur){console.log('\n'+s);cur=s;} console.log(`  ${r==='PASS'?'✓':'✗'} ${n}${e?'  ['+e+']':''}`); r==='PASS'?pass++:fail++; }
-console.log(`\nTOTAL: ${pass} passed, ${fail} failed, ${results.length} checks`);
-fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,1));process.exitCode=fail?1:0;
+console.log(SHARD[1]?`\nSHARD ${SHARD[0]}/${SHARD[1]}: ${pass} passed, ${fail} failed, ${results.length} checks`:`\nTOTAL: ${pass} passed, ${fail} failed, ${results.length} checks`);
+fs.writeFileSync(path.join(__dirname,SHARD[1]?`results-${SHARD[0]}.json`:'results.json'),JSON.stringify(results,null,1));process.exitCode=fail?1:0;

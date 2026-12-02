@@ -1,3 +1,4 @@
 node_modules/
 tests/results.json
 .DS_Store
+tests/results-*.json
