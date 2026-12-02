@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 800 of 800 checks passed.**
+**Result: 811 of 811 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -66,6 +66,33 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Dashboard analysis | 22 | 22 |
 | Light and dark | 9 | 9 |
 | Dev, UAT and production | 8 | 8 |
+| The dashboard hero | 11 | 11 |
+
+## A studio look, and the car up front (v0.31.0)
+
+11 new checks; 811 in all.
+
+- **The dashboard opens on a dark studio** with the car that has waited longest
+  in its step, drawn by the same 3D model as Car view in its own paint and
+  plate, swaying slowly around a three-quarter view. Around it: an **On track**
+  gauge (the share of open jobs still moving), how many are stalled, waiting on
+  the customer and ready to collect, and every car in the workshop with the step
+  it is on. A technician sees only their own jobs.
+- **Glass panels, large light numbers and pill buttons** across the app, and on a
+  screen 1100px or wider the navigation becomes a row of pills across the top.
+  Light and dark both follow the device; the hero stays a dark studio in either.
+- The 3D engine is fetched for the hero only on a wide screen that is not saving
+  data, once for whichever page asks first, and the hero draws only while the
+  dashboard is on screen.
+
+### What the checks caught
+
+- The hero's section was first named `hero`, the class the "Revenue today" tile
+  already carried, so the tile took the hero's grid and its figures overlapped.
+  It is `dash-hero` now.
+- Five car view checks clicked "the first Car view button on the page" after
+  opening a job; the hero now has one too, so they opened the wrong job. They
+  click the button inside the open job now.
 
 ## Development, UAT and production, and the database (v0.30.0)
 

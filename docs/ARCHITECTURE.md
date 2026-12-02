@@ -64,6 +64,7 @@ see the same data. The backend that fixes that is in
 | Helpers | `can()`, `me()`, `isMine()`, `totals()`, `avail()`, `reserve()`, `move()`, `log()`, `answersFinding()`, `isSettled()`, `owedOrders()` |
 | Insights engine | `jobStatus()`, `attentionList()`, `owedCardHTML()`, `reorderPlan()`, `customerStats()` |
 | Dashboard analysis | `analysisHTML()` builds it for the period in `state.dashRange`: `dashBuckets()`, `dashStats()` (one pass per window over the jobs this person may see, from `dashPool()`), `dashDelta()` against the period before, `sparkHTML()`, `columnsHTML()`, `meterRow()`, and the cards `trendCardHTML`, `flowCardHTML`, `mixCardHTML`, `teamCardHTML`, `dueCardHTML` (via `fleetDue()`, service life over every car), `customersCardHTML`, `busyCardHTML`. Plain HTML and SVG, no chart library, so it renders in the test browser too |
+| Dashboard hero | `heroHTML()` — the day's headline, the **On track** gauge (`gaugeHTML()`), the cars in the workshop with their step (`stepsHTML()`), and the car on show (`heroPick()`: the job waiting longest in its step). `hero3Mount()`, `hero3Init()`, `hero3Sync()`, `hero3Frame()` draw that car with `car3Build()` in its own scene, only on a screen 900px or wider that is not saving data, and only while the dashboard is showing. `loadThree()` fetches three.js once for whichever page asks first |
 | Views | `renderDashboard`, `renderOrders`, `renderInventory`, `renderCustomers`, `renderReports`, `renderInsights`, `renderSettings` |
 | Order panel | `renderOrderPanel`, `orderOverview`, `orderInspection`, `orderItems`, `orderNotes`, `orderActions` |
 | Quote document | `quoteDocHTML()`, `previewQuote()`, `openDoc()` — priced for advisors, a job sheet for technicians |
@@ -106,9 +107,15 @@ recorded in [TEST_REPORT.md](TEST_REPORT.md).
 
 The stylesheet is one block with no cascade layers, so visual passes are
 **appended at the end** and win on source order: the base rules, then the v0.9
-refresh, then the phone touch-target block, then the v0.25 visual pass. Editing
-a base rule to change an appearance usually means the later layer is already
-overriding it — add to the last layer instead.
+refresh, then the phone touch-target block, then the v0.25 visual pass, the
+v0.26 layout pass, the v0.27 car view, and last the **v0.31 studio** layer:
+frosted glass panels (`--glass`, `--glass-line`), large light numbers, pill
+buttons, the pill navigation across the top from 1100px wide, and the dashboard
+hero, which stays a dark studio in both themes. Editing a base rule to change an
+appearance usually means a later layer is already overriding it — add to the
+last layer instead. The hero's class is `dash-hero`, not `hero`: the
+"Revenue today" tile is already `kpi hero`, and a shared name gave it the hero's
+grid.
 
 ### Two traps in the test suite
 

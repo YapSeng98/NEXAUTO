@@ -819,7 +819,7 @@ column of section 9 — that sends its RPC or insert, then updates `DB` from wha
 the server returns. Two rules make this easy to switch:
 
 1. **Commands first, backend second.** Route every write through a command while
-   the app still saves to browser storage. Nothing visible changes and the 800
+   the app still saves to browser storage. Nothing visible changes and the 811
    browser tests prove it. Then each command's body is swapped for its RPC, one
    at a time, behind a flag.
 2. **The server decides, the client hints.** The `can()` checks in the app stay
@@ -875,7 +875,7 @@ the demo keeps working on GitHub Pages throughout.
 - the stage machine and its gates;
 - the service-life rules in [PROCESS.md](PROCESS.md) §3c, which read the same
   records from tables instead of the blob;
-- the test suite's *intent*. The 800 browser tests become the UI contract; add a
+- the test suite's *intent*. The 811 browser tests become the UI contract; add a
   parallel SQL-level suite that asserts the same rules against the database with
   each role's token, and an isolation suite across companies. **A rule tested
   only in the browser is not tested.**

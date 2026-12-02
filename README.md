@@ -11,7 +11,7 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Module | What you can do |
 |---|---|
 | Sign in | Each user has their own username and password, with a lockout after five failed attempts and a session that can be remembered or not |
-| Dashboard | What needs doing now — revenue today, stalled jobs, the pipeline, follow-ups, low stock, quick actions — and **how the workshop is doing** over 7 days, 30 days, 90 days or 6 months: each headline figure against the period before with a trend line (revenue, profit, jobs, average job, check-ins, quote approval, check-in to paid, new customers), a revenue or jobs chart with its figures as a table, the job flow from check-in to paid, where the money comes from, the team, customer cars due for service with the ones to call first, customers new and returning, and the busiest days. Every role gets it, cut to what that role may see: a technician sees their own jobs and no money |
+| Dashboard | Opens on a dark studio with the car that most needs attention, drawn in 3D in its own paint and plate (on a wide screen), an **On track** gauge — the share of open jobs still moving — and every car in the workshop with the step it is on. Below it, what needs doing now — revenue today, stalled jobs, the pipeline, follow-ups, low stock, quick actions — and **how the workshop is doing** over 7 days, 30 days, 90 days or 6 months: each headline figure against the period before with a trend line (revenue, profit, jobs, average job, check-ins, quote approval, check-in to paid, new customers), a revenue or jobs chart with its figures as a table, the job flow from check-in to paid, where the money comes from, the team, customer cars due for service with the ones to call first, customers new and returning, and the busiest days. Every role gets it, cut to what that role may see: a technician sees their own jobs and no money |
 | Orders | Check in vehicles, inspection, build and send quotes, a printable customer quotation, approve or decline, extra-work approval, payment, shared job notes |
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
 | Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history |
@@ -142,7 +142,7 @@ docs/
   RELEASES.md         Development, UAT and production: branches, approval, one-time GitHub settings
   SCALE.md            Big companies and many users: load balancing, pooling, replicas,
                       what happens when the database or the network fails, measured limits
-  TEST_REPORT.md      Results of the 800 automated checks
+  TEST_REPORT.md      Results of the 811 automated checks
 .github/workflows/
   deploy.yml          Tests, then publishes dev and UAT at once and production after approval
   tests.yml           Tests every pull request into uat or main
@@ -162,7 +162,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 800 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 811 passed, 0 failed`.
 
 ## Making it your own
 
