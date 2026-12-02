@@ -9,27 +9,29 @@ after it is approved.
 | For | Building and trying things | User testing and sign-off | Real workshops |
 | Address | https://yapseng98.github.io/NEXAUTO/dev/ | https://yapseng98.github.io/NEXAUTO/uat/ | https://yapseng98.github.io/NEXAUTO/ |
 | Branch | `dev` | `uat` | `main` |
-| Published | On every push to `dev` | On every merge into `uat` | On every merge into `main`, **after approval** |
+| Published | On every push to `dev` | On every merge into `uat`, **after UAT approval** | On every merge into `main`, **after production approval** |
 | Badge on screen | DEV, purple | UAT, amber | None |
 | Data in the browser | Its own | Its own | Its own |
 | Database (once connected) | Supabase project for development | Supabase project for UAT | Supabase project **Workshop** |
 
 ```mermaid
 flowchart LR
-  D["dev branch<br/>push freely"] -- "pull request<br/>tests must pass" --> U["uat branch<br/>users test"]
+  D["dev branch<br/>every change starts here"] -- "pull request<br/>tests must pass" --> U["uat branch"]
+  U -- "UAT approver<br/>approves" --> US["UAT site<br/>users test"]
   U -- "pull request<br/>tests must pass" --> M["main branch"]
-  M -- "you approve<br/>the deployment" --> P["production<br/>live site"]
+  M -- "production approver<br/>approves" --> P["production<br/>live site"]
   D -. "published at once" .-> DS["/dev/"]
-  U -. "published at once" .-> US["/uat/"]
 ```
 
 ## Moving a change along
 
 1. **Development.** Commit to `dev` and push. GitHub runs the 811 tests and, if
    they pass, publishes the development copy. Nothing else changes.
-2. **To UAT.** On GitHub: **Pull requests → New pull request**, base `uat`,
-   compare `dev`. The tests run on the pull request; when they pass, merge it.
-   The UAT copy updates in about two minutes. Users test there.
+2. **To UAT.** When the change is ready in development: on GitHub, **Pull
+   requests → New pull request**, base `uat`, compare `dev`. The tests run on the
+   pull request; when they pass, merge it. The deployment then **waits** for a
+   UAT approver: **Actions → Deploy → Review deployments**, tick *uat*, approve.
+   The UAT copy updates about a minute later, and users test there.
 3. **To production.** When UAT is signed off: a pull request with base `main`,
    compare `uat`. Merge it once the tests pass. The deployment then **waits**:
    open **Actions → Deploy → Review deployments**, tick *production*, approve.
@@ -37,10 +39,14 @@ flowchart LR
 4. **Rejecting.** If a production deployment is rejected, the live site stays on
    the last approved version, even while development and UAT keep publishing.
 
-How the live site is protected: each approval moves a tag, `live-production`, to
-the approved commit, and every deployment, whichever branch started it, builds
-production from that tag. An unapproved commit on `main` can never reach the live
-site through a later development or UAT deployment.
+How UAT and the live site are protected: each approval moves a tag
+(`live-uat`, `live-production`) to the approved commit, and every deployment,
+whichever branch started it, builds UAT and production from those tags. An
+unapproved commit on `uat` or `main` can never reach either site through a later
+development deployment.
+
+Nothing skips a step: `uat` and `main` accept changes only through a pull
+request (step 5 below), so every change starts in `dev`.
 
 Fixing something urgent in production still goes `dev → uat → main`; the steps
 take minutes, and the fix is tested and reviewed like everything else.
@@ -57,11 +63,17 @@ it is the person's choice, not the copy's.
 
 ## One-time settings on GitHub
 
-These are switched on once, by the repository owner, in the order below. The
+These are switched on once, by the repository owner, in the order below.
+GitHub only registers workflows that are on the default branch, `main`: until
+they were there, pushes to `dev` and `uat` started nothing at all. The
 `production` environment must exist with its reviewer **before** anything is
 merged into `main` through the new workflow: an environment a workflow names
 but nobody created is made automatically, without any approval step.
 
+0. **UAT approval.** Settings → Environments → **New environment** → name it
+   `uat` → tick **Required reviewers** → add whoever signs off a change for user
+   testing → untick *Allow administrators to bypass* → **Save protection rules**
+   → *Deployment branches and tags* → **Selected branches and tags** → add `uat`.
 1. **Production approval.** Settings → Environments → **New environment** →
    name it `production` → tick **Required reviewers** → add yourself (and anyone
    else who may approve a release) → **Save protection rules**. Leave *Prevent
@@ -75,7 +87,9 @@ but nobody created is made automatically, without any approval step.
    `uat` → tick **Restrict deletions**, **Require a pull request before
    merging** (0 approvals while you work alone; the deployment approval is the
    sign-off), **Require status checks to pass** → add `Tests`, and **Block force
-   pushes** → Create.
+   pushes** → leave the bypass list empty → Create. From then on nobody,
+   including an administrator, can put a change on `uat` or `main` except
+   through a pull request.
 
 ## The database for each copy
 

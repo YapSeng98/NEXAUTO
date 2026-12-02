@@ -1,12 +1,13 @@
 # Publishes the three copies of the app to one GitHub Pages site:
-#   production  https://yapseng98.github.io/NEXAUTO/       from main, after approval
-#   UAT         https://yapseng98.github.io/NEXAUTO/uat/   from uat
-#   development https://yapseng98.github.io/NEXAUTO/dev/   from dev
+#   development https://yapseng98.github.io/NEXAUTO/dev/   from dev, at once
+#   UAT         https://yapseng98.github.io/NEXAUTO/uat/   from uat, after UAT approval
+#   production  https://yapseng98.github.io/NEXAUTO/       from main, after production approval
 #
-# Production only ever shows the commit someone approved. Each approval moves the
-# tag live-production to that commit, and every deployment, from any branch,
-# builds production from that tag, so a later dev or UAT deployment can never
-# carry an unapproved change onto the live site.
+# Every change starts in dev. UAT and production only ever show a commit someone
+# approved: each approval moves a tag (live-uat, live-production) to that commit,
+# and every deployment, from any branch, builds UAT and production from those
+# tags. A later dev deployment can never carry an unapproved change onto UAT or
+# the live site.
 name: Deploy
 
 on:
@@ -31,6 +32,21 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  approve-uat:
+    name: Approve for UAT
+    if: github.ref == 'refs/heads/uat'
+    needs: tests
+    runs-on: ubuntu-latest
+    environment: uat               # waits here for a UAT approver
+    permissions:
+      contents: write              # to move the live-uat tag
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mark this commit as the approved UAT version
+        run: |
+          git tag -f live-uat "$GITHUB_SHA"
+          git push -f origin refs/tags/live-uat
+
   approve-production:
     name: Approve for production
     if: github.ref == 'refs/heads/main'
@@ -48,9 +64,12 @@ jobs:
 
   build:
     name: Build the three copies
-    needs: [tests, approve-production]
-    # Runs for dev and uat (no approval step) and for main once approved.
-    if: always() && needs.tests.result == 'success' && (needs.approve-production.result == 'success' || needs.approve-production.result == 'skipped')
+    needs: [tests, approve-uat, approve-production]
+    # Runs for dev at once, and for uat and main only once approved.
+    if: >-
+      always() && needs.tests.result == 'success' &&
+      (needs.approve-uat.result == 'success' || needs.approve-uat.result == 'skipped') &&
+      (needs.approve-production.result == 'success' || needs.approve-production.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,19 +80,15 @@ jobs:
           set -euo pipefail
           git fetch --force --tags origin
           mkdir -p _site/uat _site/dev
-          # production: the last approved commit; before the first approval, main as it is today
+          # production and UAT: the last approved commit of each; development: dev as it is
           if git rev-parse -q --verify refs/tags/live-production >/dev/null; then PROD=live-production; else PROD=origin/main; fi
+          if git rev-parse -q --verify refs/tags/live-uat >/dev/null; then UAT=live-uat; else UAT=$PROD; fi
+          if git rev-parse -q --verify refs/remotes/origin/dev >/dev/null; then DEV=origin/dev; else DEV=$UAT; fi
           git show "$PROD:index.html" > _site/index.html
-          for env in uat dev; do
-            if git rev-parse -q --verify "refs/remotes/origin/$env" >/dev/null; then
-              git show "origin/$env:index.html" > "_site/$env/index.html"
-            else
-              git show "$PROD:index.html" > "_site/$env/index.html"
-            fi
-          done
+          git show "$UAT:index.html" > _site/uat/index.html
+          git show "$DEV:index.html" > _site/dev/index.html
           touch _site/.nojekyll
-          echo "production: $(git rev-parse --short "$PROD")"
-          for env in uat dev; do echo "$env: $(git rev-parse --short "origin/$env" 2>/dev/null || echo 'same as production')"; done
+          echo "production: $(git rev-parse --short "$PROD")  uat: $(git rev-parse --short "$UAT")  dev: $(git rev-parse --short "$DEV")"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
