@@ -742,9 +742,17 @@ let it read and export its data, and refuse writes.
 ## 12. The app's side: one data layer
 
 The pages need not change. Every `render*` function reads the in-memory `DB`
-object, and that is a good shape to keep: after sign-in, a `loadShop()` reads the
-company's tables and assembles them into the same shape the demo keeps in
-browser storage, and realtime subscriptions keep it fresh.
+object, and that is a good shape to keep: after sign-in, a `loadShop()` fills
+the same shape the demo keeps in browser storage, and realtime subscriptions
+keep it fresh.
+
+It must not load the whole company. A large company has hundreds of thousands
+of jobs a year, so `loadShop()` takes the settings, staff, open jobs, today's
+work and the parts list; history arrives a page at a time when someone scrolls
+or searches; and the dashboard's and reports' figures come from RPCs
+(`dashboard_stats` in §7) on a read replica rather than from adding up every job
+in the browser. [SCALE.md](SCALE.md) has the measurements behind this, the
+indexes, and what happens when the database or the network fails.
 
 What must change is how data is written. Today about fifty places change `DB`
 directly and then call `save()`. Each becomes one named command — the left-hand
@@ -752,7 +760,7 @@ column of section 9 — that sends its RPC or insert, then updates `DB` from wha
 the server returns. Two rules make this easy to switch:
 
 1. **Commands first, backend second.** Route every write through a command while
-   the app still saves to browser storage. Nothing visible changes and the 783
+   the app still saves to browser storage. Nothing visible changes and the 792
    browser tests prove it. Then each command's body is swapped for its RPC, one
    at a time, behind a flag.
 2. **The server decides, the client hints.** The `can()` checks in the app stay
@@ -808,7 +816,7 @@ the demo keeps working on GitHub Pages throughout.
 - the stage machine and its gates;
 - the service-life rules in [PROCESS.md](PROCESS.md) §3c, which read the same
   records from tables instead of the blob;
-- the test suite's *intent*. The 783 browser tests become the UI contract; add a
+- the test suite's *intent*. The 792 browser tests become the UI contract; add a
   parallel SQL-level suite that asserts the same rules against the database with
   each role's token, and an isolation suite across companies. **A rule tested
   only in the browser is not tested.**
@@ -821,6 +829,9 @@ Supabase's free tier covers trying this with a handful of companies. The Pro
 tier (~$25/month) is the realistic starting point once it holds real customer
 data, mainly for backups, log retention and Storage. Many companies share one
 project; there is no cost per company until storage or traffic grows.
+
+A company with many branches needs more than the entry tier: a standby
+database, point-in-time recovery and a read replica — see [SCALE.md](SCALE.md).
 
 Effort is dominated by Phase 3 and the policy and isolation suites, not by
 writing SQL. The schema above is a day or two. Getting every policy right, and

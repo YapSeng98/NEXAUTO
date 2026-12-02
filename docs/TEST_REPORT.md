@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 783 of 783 checks passed.**
+**Result: 792 of 792 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -64,6 +64,25 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Service life, item by item | 13 | 13 |
 | The shop's own wording, numbers and follow-ups | 16 | 16 |
 | Dashboard analysis | 22 | 22 |
+| Light and dark | 9 | 9 |
+
+## Light and dark on each device, and a scale review (v0.29.1)
+
+9 new checks; 792 in all.
+
+- **The theme follows the device** (light by day, dark by night if the phone
+  does) until somebody picks Light or Dark in Settings → General → Theme. The
+  choice belongs to that device and every role has it; it is set before the
+  page paints, so it never flashes. Date pickers, dropdowns and scroll bars now
+  turn dark with the page, the phone's browser bar matches, and the dashboard,
+  Reports' charts and the 3D car redraw in the new colours when the system
+  switches.
+- **Scale review**, written up in [SCALE.md](SCALE.md). Measured with the demo's
+  data multiplied: views stay fast to about 3,000 jobs, and browser storage
+  fills at about 3,000–4,000 jobs, after which the app warns and later changes
+  are lost on reload. That is the demo's hard limit and one more reason for the
+  server design, which now says to load a page of history at a time and to work
+  the dashboard's figures out on the server.
 
 ## Data the shop decides, service life by part, and a dashboard that analyses (v0.29.0)
 

@@ -61,6 +61,7 @@ owner can change every row but their own under **Settings → Roles**.
 - **Users are never deleted, only deactivated**, so their name stays on past jobs, payments and stock history.
 - **The dashboard's analysis follows the same flags.** Money figures — revenue, profit, the average job, where the money comes from, money owed — need `revenue`; the declined value needs `price`. Without `all` every figure counts only the jobs the person is on, and the team, customer and cars-due cards are left out. Cards a role may not see are not built at all, rather than hidden.
 - **Follow-ups added by hand need `edit`**, the same as booking or closing one.
+- **Light or dark is everyone's own choice**, on each device, in Settings → General → Theme. It follows the device's own setting until someone picks one, and it is never saved in the workshop's data.
 - **The words for each area of the car** (Settings → Lists) need `config`. **Numbering and the wording on the quotation and health report** sit with the workshop's details and need `staff`: they are the owner's.
 
 ## User safeguards

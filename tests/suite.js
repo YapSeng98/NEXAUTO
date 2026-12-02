@@ -1274,6 +1274,23 @@ T('Gross profit on Reports is the shop\'s, so tax does not inflate it',()=>{cons
 T('No script errors',()=>{const b=app();['7d','30d','90d','6m'].forEach(r=>b.click(`#v-dashboard [data-action="dash-range"][data-r="${r}"]`));const c=app(null,{anon:true});c.login('marcus.lee','tech123');c.click('#v-dashboard [data-action="dash-range"][data-r="90d"]');return b.errs.length===0&&c.errs.length===0;});
 }
 
+// ============ 57. LIGHT AND DARK ============
+// The theme follows the device until somebody picks one, and the pick belongs
+// to that device, not to the shop's data.
+S('57 Light and dark');
+{
+const card=b=>b.$$('#v-settings .card').find(c=>c.querySelector('h2')&&c.querySelector('h2').textContent==='Theme');
+T('Out of the box it follows the device, with no theme forced',()=>{const b=app();b.setTab('general');return !b.d.documentElement.hasAttribute('data-theme')&&card(b).querySelector('.chip.active').textContent==='Match this device';});
+T('Picking Dark turns it dark on this device',()=>{const b=app();b.setTab('general');b.click('[data-action="theme-mode"][data-m="dark"]');return b.d.documentElement.dataset.theme==='dark'&&b.w.localStorage.getItem('nexauto_theme')==='dark'&&card(b).querySelector('.chip.active').textContent==='Dark';});
+T('The choice is there before the page paints, after a reload',()=>{const b=app({nexauto_theme:'light'});return b.d.documentElement.dataset.theme==='light';});
+T('Match this device hands it back to the system',()=>{const b=app({nexauto_theme:'dark'});b.setTab('general');b.click('[data-action="theme-mode"][data-m="system"]');return !b.d.documentElement.hasAttribute('data-theme')&&b.toast().includes('follows this device');});
+T('Every role can choose, a technician included',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.setTab('general');const c=card(b);b.click('[data-action="theme-mode"][data-m="dark"]');return !!c&&b.d.documentElement.dataset.theme==='dark';});
+T('It is the device\'s, not the shop\'s: nothing is saved in the workshop data',()=>{const b=app();const before=JSON.stringify(b.db().settings);b.setTab('general');b.click('[data-action="theme-mode"][data-m="dark"]');return JSON.stringify(b.db().settings)===before;});
+T('Dark tells date pickers, dropdowns and scroll bars to be dark too',()=>/:root\[data-theme="dark"\]\{\s*color-scheme:dark;/.test(RAW)&&/:root:not\(\[data-theme="light"\]\)\{[^}]*color-scheme:dark;/.test(RAW));
+T('The phone\'s browser bar matches the theme',()=>{const b=app();b.setTab('general');b.click('[data-action="theme-mode"][data-m="dark"]');return b.$$('meta[name="theme-color"]').length===2&&b.$$('meta[name="theme-color"]').every(m=>m.getAttribute('content')==='#0F1210');});
+T('No script errors',()=>{const b=app();b.setTab('general');['dark','light','system'].forEach(m=>b.click(`[data-action="theme-mode"][data-m="${m}"]`));b.go('dashboard');b.go('reports');return b.errs.length===0;});
+}
+
 // ============ REPORT ============
 let cur='';let pass=0,fail=0;
 for(const [s,n,r,e] of results){ if(s!==cur){console.log('\n'+s);cur=s;} console.log(`  ${r==='PASS'?'✓':'✗'} ${n}${e?'  ['+e+']':''}`); r==='PASS'?pass++:fail++; }

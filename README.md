@@ -19,7 +19,7 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Car view | The customer's own car in 3D — one model for every car, in its own paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (every maintenance item, most urgent first, with where it is on the car; pick one and that exact part lights up and the camera goes to it) and **Parts in stock** (what you keep for each area). Put anything due on the quote in one click; print a **health report** for the customer |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
 | Reports | Revenue over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
-| Settings | Five tabs — General (workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
+| Settings | Five tabs — General (light or dark theme for this device, following the system unless you pick one; workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, discount cap, quote validity, reset), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
 
 ## Signing in
 
@@ -139,7 +139,9 @@ docs/
   ARCHITECTURE.md     Current demo design and production target
   SECURITY.md         Security review of the demo, with severities
   SUPABASE_PLAN.md    Migration plan: schema, RLS policies, auth, phases
-  TEST_REPORT.md      Results of the 783 automated checks
+  SCALE.md            Big companies and many users: load balancing, pooling, replicas,
+                      what happens when the database or the network fails, measured limits
+  TEST_REPORT.md      Results of the 792 automated checks
 tests/
   suite.js            Automated end-to-end test suite
 package.json          Test script
@@ -152,7 +154,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 783 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 792 passed, 0 failed`.
 
 ## Making it your own
 

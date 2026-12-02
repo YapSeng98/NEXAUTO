@@ -83,13 +83,16 @@ see the same data. The backend that fixes that is in
 | `nexauto_session` | `{userId, at, remember}` — in `localStorage` if "keep me signed in", else `sessionStorage` | 12 hours by default, configurable |
 | `nexauto_lockouts` | Failed sign-in counters per username | Until cleared or expired |
 | `nexauto_ai_key` | The visitor's own Anthropic key, if they added one | Until disconnected |
+| `nexauto_theme` | `light`, `dark` or `system` — this device's own choice, read by a two-line script in `<head>` before the page paints. Not workshop data, so it never goes to the server | Until changed |
 
 **Bump `KEY` and `DB.v` together whenever the seed gains a field that the code
 cannot do without.** A field that is optional and falls back when absent needs
 no bump, and must not get one, because a bump wipes every returning visitor's
 data. The car view's fields are all of that kind: `settings.schedule` falls back
-to the default schedule, and a vehicle's `body`, `color`, `photo` and `service`
-and a part's `zone` are worked out or left out when missing.
+to the default schedule (and an item's `part` to its default's), `settings.areaWords`,
+`.numbering` and the paperwork wording fall back to their defaults, and a
+vehicle's `color`, `photo` and `service` and a part's `zone` are left out when
+missing. An old `body` on a vehicle is ignored and dropped on its next save.
 
 The app reseeds only when the version differs, so leaving a required field
 without a bump means returning visitors silently keep an older shape — which happened once already and is
@@ -144,6 +147,12 @@ flowchart TD
   S --> FS[("File storage<br/>photos, PDFs")]
   S --> W["Job worker<br/>reminders, nightly reports"]
 ```
+
+For many branches and many users at once — the CDN and load balancer in front,
+the connection pooler, standby and read replica behind, offline mode on the
+workshop floor, and what happens when the database or the network fails — see
+[SCALE.md](SCALE.md). It also records the demo's measured limit: browser storage
+fills at about 3,000–4,000 jobs.
 
 ### Priorities for going live
 
