@@ -226,8 +226,8 @@ the visitor controls. Specifically:
   password digest is a demo placeholder, not a password hash.
 - **Data lives in the browser**, so nothing is shared between devices or staff.
 - **No invoice numbering, GST, deposits or partial payments yet.**
-- **The 3D car is the right kind of car, not that car.** It is drawn from one of five body
-  shapes in the customer's paint colour, with their plate. Turning one photo into a true
+- **The 3D car is one model for every car.** It is drawn in the customer's paint colour,
+  with their plate, and shows where each maintained part sits. Turning one photo into a true
   model of a specific car needs a server-side AI service, which a static page cannot hold.
 - **The paint colour picked from a photo is a suggestion.** Light and background can fool
   it, so it is shown for the user to confirm.
