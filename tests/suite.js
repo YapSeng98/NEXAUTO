@@ -1342,6 +1342,23 @@ T('The 3D engine is not fetched for the hero on a narrow screen or in a plain br
 T('No script errors',()=>{const b=app();b.go('orders');b.go('dashboard');b.click('[data-action="dash-range"][data-r="7d"]');return b.errs.length===0;});
 }
 
+// ============ 60. CLEARING TEST DATA ============
+// One button empties what testing creates and keeps how the workshop is set up.
+S('60 Clearing test data');
+{
+const clear=b=>{b.setTab('general');b.click('[data-action="clear-data"]');};
+T('It empties jobs, customers, cars, follow-ups, purchase orders and stock history',()=>{const b=app();clear(b);const d=b.db();return d.orders.length===0&&d.customers.length===0&&d.opportunities.length===0&&d.purchaseOrders.length===0&&d.movements.length===0&&b.toast().includes('Test data cleared');});
+T('It keeps the staff, settings, prices, schedule, parts list and suppliers',()=>{const b=app();const before=b.db();clear(b);const d=b.db();return d.staff.length===before.staff.length&&JSON.stringify(d.settings)===JSON.stringify(before.settings)&&d.inventory.length===before.inventory.length&&d.suppliers.length===before.suppliers.length;});
+T('Stock goes to zero, with nothing held for jobs',()=>{const b=app();clear(b);return b.db().inventory.every(p=>p.stock===0&&p.reserved===0);});
+T('The numbering starts again',()=>{const b=app();clear(b);const d=b.db();return d.nextWO===1001&&d.nextPO===101;});
+T('Every page works with nothing in it',()=>{const b=app();clear(b);['dashboard','orders','inventory','car','customers','reports','insights','settings'].forEach(v=>b.go(v));b.go('dashboard');return b.errs.length===0&&b.$('#v-dashboard').textContent.includes('No cars in the workshop');});
+T('The first job after clearing is WO-1001',()=>{const b=app();clear(b);b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='First Customer';b.F('cphone').value='9000 1234';b.F('plate').value='NEW 1';b.F('model').value='Honda Jazz';b.F('mileage').value='10000';b.submit();const d=b.db();return d.orders.length===1&&d.orders[0].id==='WO-1001';});
+T('Cancelling leaves everything as it was',()=>{const b=app();b.w.confirm=()=>false;const n=b.db().orders.length;clear(b);return b.db().orders.length===n&&n>0;});
+T('Only the owner can clear it',()=>{const m=app(null,{anon:true});m.login('joanne.lim','manager123');m.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="clear-data"></button>');m.click('#x');return m.toast().includes('owner')&&m.db().orders.length>0;});
+T('Reset demo data brings the sample workshop back',()=>{const b=app();clear(b);b.setTab('general');b.click('[data-action="reset"]');return b.db().orders.length>200&&b.db().customers.length>0;});
+T('In UAT it clears only the UAT copy',()=>{const prod=app();const n=prod.db().orders.length;const st=prod.storage();st.nexauto_session_uat=session();const u=app(st,{anon:true,url:'https://nexauto.test/NEXAUTO/uat/'});u.setTab('general');const said=u.$('#v-settings').textContent.includes('in the UAT copy only');u.click('[data-action="clear-data"]');const s=u.storage();return said&&JSON.parse(s[DBKEY+'_uat']).orders.length===0&&JSON.parse(s[DBKEY]).orders.length===n;});
+}
+
 // ============ REPORT ============
 let cur='';let pass=0,fail=0;
 for(const [s,n,r,e] of results){ if(s!==cur){console.log('\n'+s);cur=s;} console.log(`  ${r==='PASS'?'✓':'✗'} ${n}${e?'  ['+e+']':''}`); r==='PASS'?pass++:fail++; }

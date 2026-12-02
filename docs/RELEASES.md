@@ -25,7 +25,7 @@ flowchart LR
 
 ## Moving a change along
 
-1. **Development.** Commit to `dev` and push. GitHub runs the 811 tests and, if
+1. **Development.** Commit to `dev` and push. GitHub runs the 821 tests and, if
    they pass, publishes the development copy. Nothing else changes.
 2. **To UAT.** When the change is ready in development: on GitHub, **Pull
    requests → New pull request**, base `uat`, compare `dev`. The tests run on the

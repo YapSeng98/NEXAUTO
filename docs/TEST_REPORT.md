@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 811 of 811 checks passed.**
+**Result: 821 of 821 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -67,6 +67,19 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Light and dark | 9 | 9 |
 | Dev, UAT and production | 8 | 8 |
 | The dashboard hero | 11 | 11 |
+| Clearing test data | 10 | 10 |
+
+## Clear test data (v0.31.3)
+
+10 new checks; 821 in all.
+
+**Settings → General → Demo and test data → Clear test data** empties what
+testing creates — jobs, customers and their cars, follow-ups, purchase orders and
+stock history — and keeps how the workshop is set up: staff, settings, labour
+prices, the service schedule, the parts list and suppliers. Stock goes to zero
+with nothing held, and job and PO numbers start again at WO-1001 and PO-101. It
+asks first, only the owner can use it, and in development or UAT it clears only
+that copy. **Reset demo data** still brings back the sample workshop.
 
 ## Smooth with real data: the speed pass (v0.31.2)
 

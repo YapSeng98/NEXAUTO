@@ -2113,6 +2113,17 @@ function blankShop(o){
       shop:{address:"", phone:"", regNo:""},
       lists:Object.keys(DEFAULT_LISTS).reduce(function(m, k){ m[k] = DEFAULT_LISTS[k].slice(); return m; }, {})}};
 }
+/* Empties what testing creates and keeps how the workshop is set up: jobs,
+   customers and their cars, follow-ups, purchase orders and stock history go;
+   staff, settings, prices, the schedule, the parts list and suppliers stay.
+   Stock counted during testing is not real, so it goes to zero with nothing held,
+   and the job and PO numbers start again. */
+function clearTestData(){
+  DB.orders = []; DB.customers = []; DB.opportunities = []; DB.purchaseOrders = []; DB.movements = [];
+  DB.inventory.forEach(function(p){ p.stock = 0; p.reserved = 0; });
+  DB.nextWO = 1001; DB.nextPO = 101;
+  state.carJob = null; state.carVeh = null; state.carZone = null; state.carItem = null; state.panel = null;
+}
 function modalSetupShop(){
   var body = field("Workshop name", '<input type="text" name="shop" required maxlength="24" placeholder="Ah Seng Motors">') +
     '<p class="img-note" style="margin-bottom:16px">Shown on this sign-in page, in the sidebar and in the browser tab.</p>' +
@@ -5275,7 +5286,11 @@ function renderSettings(){
     '<div class="line"><div class="l">' + esc(moneyCfg("taxLabel")) + '</div><div class="r">' + (taxRate() ? taxRate() + '% on every quote' : '<span style="color:var(--text-muted)">Not charged</span>') + '</div></div>' +
     '<div class="line"><div class="l">Discount an advisor may give</div><div class="r">' + timing("discountCap") + '% without a manager</div></div>' +
     '<div class="line"><div class="l">A quote stays valid for</div><div class="r">' + timing("quoteValidDays") + ' days</div></div></div>';
-  general += '<div class="card" data-staff><div class="section-head"><h2>Demo data</h2></div><p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">Your changes are saved in this browser. Reset to start the demo fresh.</p><button class="btn danger" data-action="reset">Reset demo data</button></div>';
+  general += '<div class="card" data-staff><div class="section-head"><h2>Demo and test data</h2></div>' +
+    '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">Saved in this browser' + (ENV_LABEL ? ', in the ' + ENV_LABEL + ' copy only' : '') + '. ' +
+    '<b>Clear test data</b> empties the jobs, customers, cars, follow-ups, purchase orders and stock history, and starts the numbering again; your staff, settings, prices, service schedule, parts list and suppliers stay, with stock at zero. ' +
+    '<b>Reset demo data</b> brings back the sample workshop.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn danger" data-action="clear-data">Clear test data</button><button class="btn" data-action="reset">Reset demo data</button></div></div>';
   users += timingCardsHTML("staff");
   html += tab === "general" ? general
     : tab === "users" ? users
@@ -6283,6 +6298,12 @@ document.addEventListener("click", function(e){
     case "edit-staff": modalEditStaff(DB.staff.filter(function(x){ return x.id === el.dataset.id; })[0]); break;
     case "remove-staff": removeStaff(DB.staff.filter(function(x){ return x.id === el.dataset.id; })[0]); break;
     case "theme": if(!can("config")) break; DB.settings.color = el.dataset.c; applyTheme(el.dataset.c); save(); renderSettings(); toast("Colour updated"); break;
+    case "clear-data":
+      if(!can("staff")){ toast("Only an owner can clear the data", true); break; }
+      if(confirm("Clear all jobs, customers, cars, follow-ups, purchase orders and stock history" + (ENV_LABEL ? " in the " + ENV_LABEL + " copy" : "") + "?\n\nStaff, settings, prices, the service schedule, the parts list and suppliers stay, with stock at zero. This cannot be undone.")){
+        clearTestData(); save(); closePanel(); goto("dashboard"); toast("Test data cleared");
+      }
+      break;
     case "reset":
       if(!can("staff")){ toast("Only an owner can reset the data", true); break; }
       if(confirm("Reset all demo data? Your changes will be lost.")){ DB = seed(); applyTheme(null); applyAppName(); save(); closePanel(); goto("dashboard"); toast("Demo data reset"); }
