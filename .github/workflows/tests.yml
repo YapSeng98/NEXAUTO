@@ -1,0 +1,26 @@
+# Runs the full browser test suite on every pull request into uat or main.
+# Pushes are tested by the Deploy workflow, which will not publish a failing build.
+# A pull request cannot be merged while this fails once the branch rules in
+# docs/RELEASES.md are switched on.
+name: Tests
+
+on:
+  pull_request:
+    branches: [uat, main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
