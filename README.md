@@ -2,7 +2,7 @@
 
 Workshop operations app for auto repair shops. It covers vehicle check-in, inspection, quotation, service, payment, parts inventory, purchasing, customer follow-ups and role-based access, in one page that works on phone and laptop.
 
-**Live demo:** https://yapseng98.github.io/NEXAUTO/
+**Live demo:** https://yapseng98.github.io/NEXAUTO/ · UAT: https://yapseng98.github.io/NEXAUTO/uat/ · development: https://yapseng98.github.io/NEXAUTO/dev/ — how a change moves between them is in [docs/RELEASES.md](docs/RELEASES.md)
 
 > This is a working demo. All data is stored in your browser, so each visitor gets their own copy. Use **Settings → Reset demo data** to start fresh.
 
@@ -139,9 +139,17 @@ docs/
   ARCHITECTURE.md     Current demo design and production target
   SECURITY.md         Security review of the demo, with severities
   SUPABASE_PLAN.md    Migration plan: schema, RLS policies, auth, phases
+  RELEASES.md         Development, UAT and production: branches, approval, one-time GitHub settings
   SCALE.md            Big companies and many users: load balancing, pooling, replicas,
                       what happens when the database or the network fails, measured limits
-  TEST_REPORT.md      Results of the 792 automated checks
+  TEST_REPORT.md      Results of the 800 automated checks
+.github/workflows/
+  deploy.yml          Tests, then publishes dev and UAT at once and production after approval
+  tests.yml           Tests every pull request into uat or main
+supabase/
+  migrations/         The live database: tables, security rules, defaults, photo storage
+  tests/isolation.sql 107 checks that no company can see, change or mix another's data
+  run.js              Applies and checks it against the Workshop project
 tests/
   suite.js            Automated end-to-end test suite
 package.json          Test script
@@ -154,7 +162,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 792 passed, 0 failed`.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 800 passed, 0 failed`.
 
 ## Making it your own
 

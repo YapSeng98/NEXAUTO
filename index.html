@@ -196,6 +196,14 @@ select{padding:8px 10px;}
 .heat-cell span{font-size:11.5px;color:var(--text-secondary);}
 .heat-cell.dark{color:var(--on-green);}
 .heat-cell.dark span{color:rgba(255,255,255,.86);}
+/* which copy of the app this is: never shown in production */
+.env-badge{position:fixed;z-index:200;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);
+  padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.04em;pointer-events:none;
+  box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap;}
+.env-badge.dev{background:#5B3FC4;color:#fff;}
+.env-badge.uat{background:#B45A09;color:#fff;}
+html[data-env="dev"] body{box-shadow:inset 0 3px 0 #5B3FC4;}
+html[data-env="uat"] body{box-shadow:inset 0 3px 0 #B45A09;}
 .quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px;}
 @media (min-width:700px){.quick-actions{grid-template-columns:repeat(4,minmax(0,1fr));}}
 .qa-btn{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-weight:600;font-size:13px;text-align:left;}
@@ -973,6 +981,7 @@ html[data-authed="0"] .login-screen{display:block;padding:0;}
 </style>
 </head>
 <body>
+<div class="env-badge" id="envBadge" hidden></div>
 <div class="login-screen" id="loginScreen">
  <div class="login-stage">
   <aside class="login-brandside" aria-hidden="true">
@@ -1663,12 +1672,21 @@ function buildHistory(now, baseCustomers, inventory, staff){
   return {orders:orders, customers:customers, movements:movements};
 }
 
+/* ================= which copy of the app this is =================
+   The same file is published three times: production at the site's root, UAT
+   under /uat/ and development under /dev/. All three share one web address,
+   and so one browser storage; each copy keeps its data, session and sign-in
+   lockouts under its own names, so testing in one never touches another. */
+var APP_ENV = /\/uat(\/|$)/i.test(location.pathname) ? "uat" : /\/dev(\/|$)/i.test(location.pathname) ? "dev" : "production";
+var ENV_SUFFIX = APP_ENV === "production" ? "" : "_" + APP_ENV;
+var ENV_LABEL = {dev:"Development", uat:"UAT"}[APP_ENV] || "";
+
 /* ================= storage ================= */
 // Bump BOTH of these whenever the seed gains a field, or returning visitors keep
 // their old blob and silently miss the new data.
-var KEY = "nexauto_demo_v8";
-var SESSION_KEY = "nexauto_session";
-var LOCKOUT_KEY = "nexauto_lockouts";
+var KEY = "nexauto_demo_v8" + ENV_SUFFIX;
+var SESSION_KEY = "nexauto_session" + ENV_SUFFIX;
+var LOCKOUT_KEY = "nexauto_lockouts" + ENV_SUFFIX;
 
 var DB = null;
 try { DB = JSON.parse(localStorage.getItem(KEY)); } catch(e){ DB = null; }
@@ -1950,7 +1968,7 @@ function appName(){ return (DB.settings && DB.settings.appName) || DEFAULT_APP_N
 function applyAppName(){
   var n = appName();
   ["brandName", "loginName", "lbName"].forEach(function(id){ var el = $("#" + id); if(el) el.textContent = n; });
-  document.title = n + " \u2014 Workshop operations";
+  document.title = (ENV_LABEL ? "[" + ENV_LABEL + "] " : "") + n + " \u2014 Workshop operations";
 }
 function modalAppName(){
   openModal("Workshop name",
@@ -3032,7 +3050,7 @@ function renderInsights(){
    key sits in this browser's storage and travels on every request. That is only
    acceptable because it is the visitor's OWN key, entered by them, never shipped
    with the app. A shared key belongs behind a server — see docs/SECURITY.md. */
-var AI_KEY = "nexauto_ai_key";
+var AI_KEY = "nexauto_ai_key" + ENV_SUFFIX;
 var AI_MODEL = "claude-opus-5";
 var aiState = {busy:false, answer:"", error:"", question:""};
 function aiKey(){ try { return localStorage.getItem(AI_KEY) || ""; } catch(e){ return ""; } }
@@ -5866,6 +5884,12 @@ $("#loginForm").addEventListener("input", function(){ loginError(""); });
 
 /* ================= init ================= */
 applyTheme(DB.settings.color); applyMode();
+if(APP_ENV !== "production"){
+  document.documentElement.dataset.env = APP_ENV;
+  var eb = $("#envBadge");
+  eb.className = "env-badge " + APP_ENV; eb.hidden = false;
+  eb.textContent = APP_ENV === "uat" ? "UAT \u00b7 for testing, not live" : "DEV \u00b7 development copy";
+}
 applyAppName();
 save();
 var session = readSession();

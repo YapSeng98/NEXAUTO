@@ -12,6 +12,65 @@ nothing but a token and some HTML.
 Until then the app keeps running on its built-in demo data. Nothing below needs
 to happen before the backend does; section 12 says what is worth doing first.
 
+## Status: the database exists (2 December 2026)
+
+The schema is live in the Supabase project **Workshop** (ref `husxhiselngcqjyaxdzm`,
+Sydney region, Postgres 17): 25 tables, row level security on every one, 53
+policies, 36 references bound to one company, the platform defaults, and a
+private photo bucket with 4 policies. **It holds no company data**: the demo
+keeps its own data in the browser, and the database only ever stores real
+workshops, each created when its owner confirms their email.
+
+Everything is in `supabase/` in the repository:
+
+| File | What it is |
+|---|---|
+| `migrations/20261202000001_schema.sql` | Tables, indexes, company-bound references, helper functions, guards, policies, hidden columns, `create_shop` |
+| `migrations/20261202000002_platform_defaults.sql` | The starting values for a new company, **generated** from the `DEFAULT_*` constants in `index.html` by `extract_defaults.js`, so the app and the database never drift |
+| `migrations/20261202000003_storage.sql` | The `shop-files` bucket, one folder per company |
+| `tests/isolation.sql` | 107 checks: two companies and a technician, every table, every way of seeing, changing or mixing another company's data |
+| `run.js` | Runs each step through the Management API: `info`, `inventory`, `dryrun`, `apply`, `verify`, `isolation` |
+| `setup_all.sql`, `tests/trial_run.sql`, `tests/check_live.sql` | The same, ready to paste into the SQL Editor |
+
+The isolation suite passed 107 of 107 in a trial that was rolled back, and again
+against the live schema; both times it left nothing behind.
+
+### Where the real database differs from the sketches below
+
+Running the plan against Postgres changed five things. The sections below keep
+their reasoning; these are the corrections.
+
+1. **Helpers live in a `private` schema, not `auth`.** Supabase no longer lets a
+   project create objects in `auth`. `auth.shop_id()`, `auth.app_role()` and
+   `auth.can()` are `private.shop_id()`, `private.app_role()` and
+   `private.can()`. They read the caller's **profile** on every statement rather
+   than token claims, so a deactivated user or a changed role takes effect at
+   once and no access-token hook has to be set up. Policies call them as
+   `(select private.shop_id())`, worked out once per query.
+2. **Cost and price are hidden with column grants, not views.** A
+   `security_invoker` view cannot read a table the caller has no select on, so
+   §7's views would have broken. Instead the cost and price columns of `parts`,
+   `services`, `order_items` and `po_items` are withheld from every signed-in
+   user, and `part_prices()`, `service_prices()`, `order_item_prices(order)` and
+   `po_item_costs(po)` hand them back only when the company's matrix allows.
+3. **Nothing can point across companies.** Row rules only check a row's own
+   company. Every reference is now a `(shop_id, id)` pair, so a job can never
+   name another company's customer, car, part or staff member, even from a
+   server-side mistake; and a job's car must belong to the job's own customer.
+   The two schedule link tables gained `shop_id` for this.
+4. **Jobs and purchase orders keep the code they were issued with** (`code`, e.g.
+   `WO-1048`) beside `number`, so changing the prefix later never renames an old
+   job. `private.next_code()` skips a code already used, as the app does.
+5. **A company is created only after its owner confirms their email.**
+   `create_shop` refuses an unconfirmed address, and an account that already
+   belongs to a company.
+
+Still to build, in the order of §13: the write functions of §9 (`check_in`,
+`approve_quote`, `take_payment` and the rest), sign-in and sign-up in the app,
+and the app's data layer of §12. Until they exist, jobs, quote lines, payments
+and stock movements can only be written by those functions, so the app cannot
+yet write to the database, and nothing can reach it that bypasses the rules.
+
 ---
 
 ## 0. Decisions this plan is built on
@@ -760,7 +819,7 @@ column of section 9 — that sends its RPC or insert, then updates `DB` from wha
 the server returns. Two rules make this easy to switch:
 
 1. **Commands first, backend second.** Route every write through a command while
-   the app still saves to browser storage. Nothing visible changes and the 792
+   the app still saves to browser storage. Nothing visible changes and the 800
    browser tests prove it. Then each command's body is swapped for its RPC, one
    at a time, behind a flag.
 2. **The server decides, the client hints.** The `can()` checks in the app stay
@@ -816,7 +875,7 @@ the demo keeps working on GitHub Pages throughout.
 - the stage machine and its gates;
 - the service-life rules in [PROCESS.md](PROCESS.md) §3c, which read the same
   records from tables instead of the blob;
-- the test suite's *intent*. The 792 browser tests become the UI contract; add a
+- the test suite's *intent*. The 800 browser tests become the UI contract; add a
   parallel SQL-level suite that asserts the same rules against the database with
   each role's token, and an isolation suite across companies. **A rule tested
   only in the browser is not tested.**

@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 792 of 792 checks passed.**
+**Result: 800 of 800 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -65,6 +65,37 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | The shop's own wording, numbers and follow-ups | 16 | 16 |
 | Dashboard analysis | 22 | 22 |
 | Light and dark | 9 | 9 |
+| Dev, UAT and production | 8 | 8 |
+
+## Development, UAT and production, and the database (v0.30.0)
+
+8 new checks; 800 in all. Separately, 107 database checks in
+`supabase/tests/isolation.sql`, run against the Supabase project **Workshop**.
+
+- **Three copies of the app** on one address: production at the root, UAT under
+  `/uat/`, development under `/dev/` ([RELEASES.md](RELEASES.md)). Because they
+  share one browser storage, each copy keeps its data, its sign-in and its
+  sign-in lockouts under its own names, and development and UAT show a badge
+  and a tab label on every screen, sign-in included. The checks prove a change
+  in UAT leaves production's data alone, and signing in to one copy does not
+  sign you in to another.
+- **GitHub workflows**: every push is tested before anything is published, and
+  production waits for an approval; an approved commit is the only thing the
+  live site can show.
+- **The database** is built in Supabase with no company data in it. Its own
+  isolation suite makes two companies and a technician and tries every way of
+  seeing, changing or mixing the other company's rows; 107 of 107 passed in a
+  rolled-back trial and again against the live schema.
+
+### What the checks caught
+
+- The first two database trial runs stopped on the suite's own fixtures: the
+  cars it used to test "a job cannot use another company's car" already had an
+  open job, so a different rule refused them first. Each test now uses a car
+  with no job, so only the rule under test can stop it.
+- Two of the new app checks signed in under production's sign-in name and so
+  found the development copy signed out, which is the separation working; they
+  now sign in under the copy's own name.
 
 ## Light and dark on each device, and a scale review (v0.29.1)
 

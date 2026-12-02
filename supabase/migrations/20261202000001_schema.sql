@@ -1,0 +1,789 @@
+-- NEXAUTO: the database for many workshops, each kept apart from the others.
+-- Built from docs/SUPABASE_PLAN.md. Every table carries shop_id and has Row Level
+-- Security on, so a signed-in user only ever sees their own company's rows, and
+-- what they may do inside it comes from that company's own permission matrix.
+-- Money is integer cents. Runs as one transaction: all of it or none of it.
+
+begin;
+
+create extension if not exists pg_trgm with schema extensions;
+create schema if not exists private;   -- helpers for policies; not exposed by the API
+
+-- ============================================================ the company
+create table public.shops (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null check (char_length(name) between 1 and 60),
+  status      text not null default 'active' check (status in ('active','read_only','closed')),
+  created_at  timestamptz not null default now()
+);
+
+create table public.shop_settings (
+  shop_id     uuid primary key references public.shops(id) on delete cascade,
+  app_name    text not null,
+  color       text check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  address     text not null default '',
+  phone       text not null default '',
+  reg_no      text not null default '',
+  quote_terms text,             -- null: the platform default; '' leaves it off the quotation
+  report_note text,             -- likewise for the health report
+  currency    text not null,
+  tax_label   text not null,
+  tax_rate    numeric(5,2) not null default 0 check (tax_rate >= 0 and tax_rate <= 100),
+  perms       jsonb not null,   -- the role matrix; policies read it
+  lists       jsonb not null,   -- checklist, payment methods, categories, adjust reasons, tiers, follow-up reasons
+  timings     jsonb not null,   -- every number in Settings → Timing
+  area_words  jsonb not null    -- [area, [word, …]] per area of the car
+);
+
+-- one row per staff member; id is the Supabase Auth user
+create table public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  shop_id     uuid not null references public.shops(id),
+  full_name   text not null,
+  username    text,
+  role        text not null check (role in ('owner','manager','advisor','technician')),
+  active      boolean not null default true,
+  created_at  timestamptz not null default now(),
+  unique (shop_id, username),
+  unique (shop_id, id)
+);
+create index profiles_shop on public.profiles (shop_id);
+
+create table public.counters (    -- job, PO and invoice numbers, per company
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  kind    text not null check (kind in ('order','po','invoice')),
+  prefix  text not null default '' check (prefix ~ '^[A-Za-z0-9/-]{0,8}$'),
+  next    integer not null check (next >= 1),
+  primary key (shop_id, kind)
+);
+
+create table public.services (    -- the labour price list
+  id          uuid primary key default gen_random_uuid(),
+  shop_id     uuid not null references public.shops(id),
+  name        text not null,
+  price_cents integer not null check (price_cents >= 0),
+  cost_cents  integer not null default 0 check (cost_cents >= 0),
+  active      boolean not null default true,  -- removed, never deleted: past lines still point here
+  unique (shop_id, id)
+);
+create unique index services_name on public.services (shop_id, lower(name));
+
+-- ============================================================ stock
+create table public.suppliers (
+  id       uuid primary key default gen_random_uuid(),
+  shop_id  uuid not null references public.shops(id),
+  name     text not null,
+  phone    text not null default '',
+  unique (shop_id, id)
+);
+create unique index suppliers_name on public.suppliers (shop_id, lower(name));
+
+create table public.parts (
+  id          uuid primary key default gen_random_uuid(),
+  shop_id     uuid not null references public.shops(id),
+  sku         text not null,
+  name        text not null,
+  category    text not null,
+  stock       integer not null default 0 check (stock >= 0),
+  reserved    integer not null default 0 check (reserved >= 0 and reserved <= stock),
+  reorder_at  integer not null default 0 check (reorder_at >= 0),
+  cost_cents  integer not null default 0 check (cost_cents >= 0),   -- hidden column, see the grants below
+  price_cents integer not null default 0 check (price_cents >= 0),  -- hidden from roles without "price"
+  supplier_id uuid references public.suppliers(id),   -- a supplier cannot be removed while a part points at it
+  zone        text,                                   -- null: worked out from the name; 'none': not on the car
+  image_path  text,
+  unique (shop_id, sku),
+  unique (shop_id, id)
+);
+create index parts_supplier on public.parts (supplier_id);
+
+-- ============================================================ the service schedule
+create table public.service_schedule (
+  id           uuid primary key default gen_random_uuid(),
+  shop_id      uuid not null references public.shops(id),
+  name         text not null,
+  zone         text not null check (zone in ('engine','brakes','tyres','battery','lights',
+                 'suspension','cooling','glass','cabin','underbody')),
+  car_part     text,            -- a part the 3D car can light; '' somewhere in the zone
+  every_km     integer not null default 0 check (every_km >= 0),
+  every_months integer not null default 0 check (every_months >= 0),
+  on_condition boolean not null default false,
+  position     integer not null default 0,
+  active       boolean not null default true,
+  check (every_km > 0 or every_months > 0),
+  unique (shop_id, id)
+);
+create unique index service_schedule_name on public.service_schedule (shop_id, lower(name));
+create table public.service_schedule_parts (
+  shop_id     uuid not null references public.shops(id),
+  schedule_id uuid not null references public.service_schedule(id) on delete cascade,
+  part_id     uuid not null references public.parts(id),
+  primary key (schedule_id, part_id)
+);
+create index ssp_part on public.service_schedule_parts (part_id);
+create table public.service_schedule_services (
+  shop_id     uuid not null references public.shops(id),
+  schedule_id uuid not null references public.service_schedule(id) on delete cascade,
+  service_id  uuid not null references public.services(id),
+  primary key (schedule_id, service_id)
+);
+create index sss_service on public.service_schedule_services (service_id);
+
+-- ============================================================ customers and their cars
+create table public.customers (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null references public.shops(id),
+  name       text not null,
+  phone      text not null,
+  tier       text not null,
+  created_at timestamptz not null default now(),
+  unique (shop_id, phone),
+  unique (shop_id, id)
+);
+create index customers_name_trgm on public.customers using gin (name extensions.gin_trgm_ops);
+
+create table public.vehicles (
+  id          uuid primary key default gen_random_uuid(),
+  shop_id     uuid not null references public.shops(id),
+  customer_id uuid not null references public.customers(id) on delete cascade,
+  plate       text not null,
+  model       text not null,
+  color       text check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  photo_path  text,
+  unique (shop_id, plate),
+  unique (shop_id, id),
+  unique (id, customer_id)       -- so a job's car must belong to the job's customer
+);
+create index vehicles_customer on public.vehicles (customer_id);
+create index vehicles_plate_trgm on public.vehicles using gin (plate extensions.gin_trgm_ops);
+
+-- work done before the car came here, or a part this car does not have
+create table public.vehicle_service_records (
+  id           uuid primary key default gen_random_uuid(),
+  shop_id      uuid not null references public.shops(id),
+  vehicle_id   uuid not null references public.vehicles(id) on delete cascade,
+  schedule_id  uuid not null references public.service_schedule(id),
+  done_on      date,
+  odometer_km  integer check (odometer_km >= 0),
+  not_fitted   boolean not null default false,
+  recorded_by  uuid not null references public.profiles(id),
+  recorded_at  timestamptz not null default now(),
+  check (not_fitted or done_on is not null),
+  unique (vehicle_id, schedule_id)
+);
+create index vsr_schedule on public.vehicle_service_records (schedule_id);
+
+-- ============================================================ purchasing
+create table public.purchase_orders (
+  id          uuid primary key default gen_random_uuid(),
+  shop_id     uuid not null references public.shops(id),
+  number      integer not null,
+  code        text not null,             -- as issued, e.g. PO-101; a later prefix change leaves it alone
+  supplier_id uuid not null references public.suppliers(id),
+  status      text not null default 'ordered' check (status in ('ordered','received')),
+  created_by  uuid not null references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  received_by uuid references public.profiles(id),
+  received_at timestamptz,
+  unique (shop_id, code),
+  unique (shop_id, id)
+);
+create index po_supplier on public.purchase_orders (supplier_id);
+create table public.po_items (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null references public.shops(id),
+  po_id      uuid not null references public.purchase_orders(id) on delete cascade,
+  part_id    uuid not null references public.parts(id),
+  qty        integer not null check (qty > 0),
+  cost_cents integer not null default 0 check (cost_cents >= 0),   -- hidden column
+  unique (po_id, part_id)
+);
+create index po_items_part on public.po_items (part_id);
+
+create table public.stock_movements (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null references public.shops(id),
+  part_id    uuid not null references public.parts(id),
+  qty        integer not null,
+  kind       text not null check (kind in ('receive','sale','adjust')),
+  ref        text,
+  reason     text,
+  actor_id   uuid not null references public.profiles(id),
+  at         timestamptz not null default now()
+);
+create index movements_part_at on public.stock_movements (shop_id, part_id, at desc);
+
+-- ============================================================ jobs
+create table public.orders (
+  id             uuid primary key default gen_random_uuid(),
+  shop_id        uuid not null references public.shops(id),
+  number         integer not null,
+  code           text not null,         -- as issued, e.g. WO-1048
+  customer_id    uuid not null references public.customers(id),
+  vehicle_id     uuid not null references public.vehicles(id),
+  stage          text not null default 'reception' check (stage in
+                   ('reception','pre-inspection','quotation','in-service',
+                    'awaiting-payment','completed','declined')),
+  quote_status   text not null default 'draft' check (quote_status in ('draft','sent','approved','rejected')),
+  advisor_id     uuid references public.profiles(id),
+  technician_id  uuid references public.profiles(id),
+  mileage        integer not null check (mileage >= 0),
+  complaint      text not null default '',
+  discount_cents integer not null default 0 check (discount_cents >= 0),
+  work_done      boolean not null default false,
+  stage_since    timestamptz not null default now(),
+  created_at     timestamptz not null default now(),
+  unique (shop_id, code),
+  unique (shop_id, id)
+);
+-- one open job per car, enforced by the database rather than the form
+create unique index one_open_job_per_vehicle on public.orders (vehicle_id) where stage not in ('completed','declined');
+create index orders_open on public.orders (shop_id, stage) where stage not in ('completed','declined');
+create index orders_created on public.orders (shop_id, created_at desc);
+create index orders_customer on public.orders (customer_id);
+create index orders_technician on public.orders (technician_id);
+create index orders_advisor on public.orders (advisor_id);
+
+create table public.inspection_items (     -- a copy of the checklist taken at check-in
+  id        uuid primary key default gen_random_uuid(),
+  shop_id   uuid not null references public.shops(id),
+  order_id  uuid not null references public.orders(id) on delete cascade,
+  position  integer not null,
+  name      text not null,
+  status    text not null default 'unchecked' check (status in ('unchecked','good','attention','problem')),
+  note      text not null default '',
+  unique (order_id, position)
+);
+
+create table public.order_items (
+  id              uuid primary key default gen_random_uuid(),
+  shop_id         uuid not null references public.shops(id),
+  order_id        uuid not null references public.orders(id) on delete cascade,
+  kind            text not null check (kind in ('part','labor')),
+  part_id         uuid references public.parts(id),
+  service_id      uuid references public.services(id),
+  name            text not null,
+  qty             integer not null check (qty > 0),
+  price_cents     integer not null default 0 check (price_cents >= 0),  -- copied when added; hidden column
+  cost_cents      integer not null default 0 check (cost_cents >= 0),   -- hidden column
+  approved        boolean not null default false,
+  needs_price     boolean not null default false,
+  answers_finding integer,              -- inspection_items.position this line answers
+  added_by        uuid references public.profiles(id),
+  check ((kind = 'part') = (part_id is not null))
+);
+create index order_items_order on public.order_items (order_id);
+create index order_items_part on public.order_items (part_id);
+create index order_items_service on public.order_items (service_id);
+
+create table public.job_notes (
+  id        uuid primary key default gen_random_uuid(),
+  shop_id   uuid not null references public.shops(id),
+  order_id  uuid not null references public.orders(id) on delete cascade,
+  author_id uuid not null references public.profiles(id),
+  body      text not null check (char_length(body) between 1 and 500),
+  at        timestamptz not null default now()
+);
+create index job_notes_order on public.job_notes (order_id);
+
+create table public.order_events (         -- the job's Activity list
+  id       bigserial primary key,
+  shop_id  uuid not null references public.shops(id),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  actor_id uuid references public.profiles(id),
+  text     text not null,
+  at       timestamptz not null default now()
+);
+create index order_events_order on public.order_events (order_id);
+
+create table public.payments (
+  id           uuid primary key default gen_random_uuid(),
+  shop_id      uuid not null references public.shops(id),
+  order_id     uuid not null references public.orders(id),
+  method       text not null,
+  amount_cents integer not null check (amount_cents > 0),
+  paid_at      timestamptz not null default now(),
+  settled      boolean not null,        -- has the money actually arrived
+  settled_at   timestamptz,
+  settled_by   uuid references public.profiles(id),
+  check (settled = (settled_at is not null))
+);
+create index payments_paid on public.payments (shop_id, paid_at desc);
+create index payments_order on public.payments (order_id);
+
+create table public.follow_ups (
+  id              uuid primary key default gen_random_uuid(),
+  shop_id         uuid not null references public.shops(id),
+  customer_id     uuid not null references public.customers(id) on delete cascade,
+  kind            text not null check (kind in ('service-due','inspection-finding','declined-quote','custom','insurance','road-tax')),
+  created_by      uuid references public.profiles(id),
+  text            text not null,
+  due_at          timestamptz not null,
+  source_order_id uuid references public.orders(id),
+  status          text not null default 'open' check (status in ('open','done')),
+  created_at      timestamptz not null default now()
+);
+create index follow_ups_due on public.follow_ups (shop_id, status, due_at);
+create index follow_ups_customer on public.follow_ups (customer_id);
+
+create table public.audit_log (            -- who did what; owners read it, nobody edits it
+  id        bigserial primary key,
+  shop_id   uuid not null references public.shops(id),
+  actor_id  uuid not null references public.profiles(id),
+  action    text not null,
+  entity    text not null,
+  entity_id uuid,
+  detail    jsonb,
+  at        timestamptz not null default now()
+);
+create index audit_log_shop_at on public.audit_log (shop_id, at desc);
+
+-- the platform's starting values for a new company; filled by the next migration
+create table public.platform_defaults (
+  key   text primary key,
+  value jsonb not null
+);
+
+-- ============================================================ nothing points across companies
+-- Row rules check the row's own company; these check what it points at. A job
+-- in one company can never name another company's customer, car, part or staff
+-- member, whoever writes it, the app, a function or a mistake.
+alter table public.parts                     add foreign key (shop_id, supplier_id)   references public.suppliers (shop_id, id);
+alter table public.service_schedule_parts    add foreign key (shop_id, schedule_id)   references public.service_schedule (shop_id, id) on delete cascade;
+alter table public.service_schedule_parts    add foreign key (shop_id, part_id)       references public.parts (shop_id, id);
+alter table public.service_schedule_services add foreign key (shop_id, schedule_id)   references public.service_schedule (shop_id, id) on delete cascade;
+alter table public.service_schedule_services add foreign key (shop_id, service_id)    references public.services (shop_id, id);
+alter table public.vehicles                  add foreign key (shop_id, customer_id)   references public.customers (shop_id, id) on delete cascade;
+alter table public.vehicle_service_records   add foreign key (shop_id, vehicle_id)    references public.vehicles (shop_id, id) on delete cascade;
+alter table public.vehicle_service_records   add foreign key (shop_id, schedule_id)   references public.service_schedule (shop_id, id);
+alter table public.vehicle_service_records   add foreign key (shop_id, recorded_by)   references public.profiles (shop_id, id);
+alter table public.purchase_orders           add foreign key (shop_id, supplier_id)   references public.suppliers (shop_id, id);
+alter table public.purchase_orders           add foreign key (shop_id, created_by)    references public.profiles (shop_id, id);
+alter table public.purchase_orders           add foreign key (shop_id, received_by)   references public.profiles (shop_id, id);
+alter table public.po_items                  add foreign key (shop_id, po_id)         references public.purchase_orders (shop_id, id) on delete cascade;
+alter table public.po_items                  add foreign key (shop_id, part_id)       references public.parts (shop_id, id);
+alter table public.stock_movements           add foreign key (shop_id, part_id)       references public.parts (shop_id, id);
+alter table public.stock_movements           add foreign key (shop_id, actor_id)      references public.profiles (shop_id, id);
+alter table public.orders                    add foreign key (shop_id, customer_id)   references public.customers (shop_id, id);
+alter table public.orders                    add foreign key (shop_id, vehicle_id)    references public.vehicles (shop_id, id);
+alter table public.orders                    add foreign key (vehicle_id, customer_id) references public.vehicles (id, customer_id);
+alter table public.orders                    add foreign key (shop_id, advisor_id)    references public.profiles (shop_id, id);
+alter table public.orders                    add foreign key (shop_id, technician_id) references public.profiles (shop_id, id);
+alter table public.inspection_items          add foreign key (shop_id, order_id)      references public.orders (shop_id, id) on delete cascade;
+alter table public.order_items               add foreign key (shop_id, order_id)      references public.orders (shop_id, id) on delete cascade;
+alter table public.order_items               add foreign key (shop_id, part_id)       references public.parts (shop_id, id);
+alter table public.order_items               add foreign key (shop_id, service_id)    references public.services (shop_id, id);
+alter table public.order_items               add foreign key (shop_id, added_by)      references public.profiles (shop_id, id);
+alter table public.job_notes                 add foreign key (shop_id, order_id)      references public.orders (shop_id, id) on delete cascade;
+alter table public.job_notes                 add foreign key (shop_id, author_id)     references public.profiles (shop_id, id);
+alter table public.order_events              add foreign key (shop_id, order_id)      references public.orders (shop_id, id) on delete cascade;
+alter table public.order_events              add foreign key (shop_id, actor_id)      references public.profiles (shop_id, id);
+alter table public.payments                  add foreign key (shop_id, order_id)      references public.orders (shop_id, id);
+alter table public.payments                  add foreign key (shop_id, settled_by)    references public.profiles (shop_id, id);
+alter table public.follow_ups                add foreign key (shop_id, customer_id)   references public.customers (shop_id, id) on delete cascade;
+alter table public.follow_ups                add foreign key (shop_id, created_by)    references public.profiles (shop_id, id);
+alter table public.follow_ups                add foreign key (shop_id, source_order_id) references public.orders (shop_id, id);
+alter table public.audit_log                 add foreign key (shop_id, actor_id)      references public.profiles (shop_id, id);
+
+-- ============================================================ who is asking
+-- Read from the caller's profile on every statement, so a deactivated user or a
+-- changed role takes effect at once. Security definer so the lookup itself is
+-- not filtered by the policies it serves.
+create or replace function private.shop_id() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.shop_id from public.profiles p where p.id = auth.uid() and p.active
+$$;
+
+create or replace function private.app_role() returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select p.role from public.profiles p where p.id = auth.uid() and p.active), 'none')
+$$;
+
+-- The company's own matrix decides; the owner always can, as in the app.
+create or replace function private.can(p_perm text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case
+    when private.app_role() = 'owner' then true
+    when private.app_role() = 'none' then false
+    else coalesce((select (s.perms -> private.app_role() ->> p_perm)::boolean
+                     from public.shop_settings s where s.shop_id = private.shop_id()), false)
+  end
+$$;
+
+-- A job is visible to someone with "all", or to its own technician and advisor.
+create or replace function private.order_visible(p_order uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.orders o
+                  where o.id = p_order and o.shop_id = private.shop_id()
+                    and (private.can('all') or o.technician_id = auth.uid() or o.advisor_id = auth.uid()))
+$$;
+
+-- A customer is visible with "all", or when one of their jobs is the caller's.
+create or replace function private.customer_visible(p_customer uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.can('all') or exists (select 1 from public.orders o
+           where o.customer_id = p_customer and o.shop_id = private.shop_id()
+             and (o.technician_id = auth.uid() or o.advisor_id = auth.uid()))
+$$;
+
+-- The next job, PO or invoice code, skipping any already used, as the app does.
+create or replace function private.next_code(p_shop uuid, p_kind text) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_prefix text; v_next integer; v_code text;
+begin
+  select prefix, next into v_prefix, v_next from public.counters where shop_id = p_shop and kind = p_kind for update;
+  if not found then raise exception 'no % counter for this workshop', p_kind; end if;
+  loop
+    v_code := v_prefix || v_next;
+    v_next := v_next + 1;
+    exit when not exists (
+      select 1 from public.orders where shop_id = p_shop and code = v_code and p_kind = 'order'
+      union all select 1 from public.purchase_orders where shop_id = p_shop and code = v_code and p_kind = 'po');
+  end loop;
+  update public.counters set next = v_next where shop_id = p_shop and kind = p_kind;
+  return v_code;
+end $$;
+
+revoke all on all functions in schema private from public, anon;
+grant usage on schema private to authenticated;
+grant execute on all functions in schema private to authenticated;
+revoke execute on function private.next_code(uuid, text) from authenticated;   -- only the check-in and PO functions take numbers
+
+-- ============================================================ guards the policies cannot express
+-- Settings: the matrix is the owner's; details are "staff"; lists, money and timings are "config".
+create or replace function private.guard_settings() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.shop_id is distinct from old.shop_id then raise exception 'a workshop''s settings cannot move to another workshop'; end if;
+  if new.perms is distinct from old.perms and private.app_role() <> 'owner' then
+    raise exception 'only the owner changes what each role may do';
+  end if;
+  if (new.app_name, new.address, new.phone, new.reg_no, new.quote_terms, new.report_note)
+     is distinct from (old.app_name, old.address, old.phone, old.reg_no, old.quote_terms, old.report_note)
+     and not private.can('staff') then
+    raise exception 'only the owner changes the workshop''s name, details and paperwork';
+  end if;
+  if (new.color, new.currency, new.tax_label, new.tax_rate, new.lists, new.timings, new.area_words)
+     is distinct from (old.color, old.currency, old.tax_label, old.tax_rate, old.lists, old.timings, old.area_words)
+     and not private.can('config') then
+    raise exception 'lists, timings and money rules need the config permission';
+  end if;
+  return new;
+end $$;
+create trigger shop_settings_guard before update on public.shop_settings
+  for each row execute function private.guard_settings();
+
+-- Staff: nobody changes their own role or switches themselves off; nobody leaves their company.
+create or replace function private.guard_profile() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.shop_id is distinct from old.shop_id then raise exception 'staff cannot move between workshops'; end if;
+  if new.id = auth.uid() and (new.role is distinct from old.role or new.active is distinct from old.active) then
+    raise exception 'you cannot change your own role or deactivate yourself';
+  end if;
+  return new;
+end $$;
+create trigger profiles_guard before update on public.profiles
+  for each row execute function private.guard_profile();
+
+-- Parts: counting stock is "purchase", changing a price or cost is "cost".
+create or replace function private.guard_part() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.shop_id is distinct from old.shop_id then raise exception 'a part cannot move to another workshop'; end if;
+  if (new.cost_cents, new.price_cents) is distinct from (old.cost_cents, old.price_cents) and not private.can('cost') then
+    raise exception 'changing a price or cost needs the cost permission';
+  end if;
+  return new;
+end $$;
+create trigger parts_guard before update on public.parts
+  for each row execute function private.guard_part();
+
+-- Jobs: pricing and sending need "edit"; what a job is for never changes.
+create or replace function private.guard_order() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if (new.shop_id, new.number, new.code, new.customer_id, new.vehicle_id, new.created_at)
+     is distinct from (old.shop_id, old.number, old.code, old.customer_id, old.vehicle_id, old.created_at) then
+    raise exception 'a job''s number, customer and car cannot change';
+  end if;
+  if (new.discount_cents, new.quote_status) is distinct from (old.discount_cents, old.quote_status) and not private.can('edit') then
+    raise exception 'discounts and sending the quote need the edit permission';
+  end if;
+  return new;
+end $$;
+create trigger orders_guard before update on public.orders
+  for each row execute function private.guard_order();
+
+-- ============================================================ Row Level Security
+alter table public.shops                     enable row level security;
+alter table public.shop_settings             enable row level security;
+alter table public.profiles                  enable row level security;
+alter table public.counters                  enable row level security;
+alter table public.services                  enable row level security;
+alter table public.suppliers                 enable row level security;
+alter table public.parts                     enable row level security;
+alter table public.service_schedule          enable row level security;
+alter table public.service_schedule_parts    enable row level security;
+alter table public.service_schedule_services enable row level security;
+alter table public.customers                 enable row level security;
+alter table public.vehicles                  enable row level security;
+alter table public.vehicle_service_records   enable row level security;
+alter table public.purchase_orders           enable row level security;
+alter table public.po_items                  enable row level security;
+alter table public.stock_movements           enable row level security;
+alter table public.orders                    enable row level security;
+alter table public.inspection_items          enable row level security;
+alter table public.order_items               enable row level security;
+alter table public.job_notes                 enable row level security;
+alter table public.order_events              enable row level security;
+alter table public.payments                  enable row level security;
+alter table public.follow_ups                enable row level security;
+alter table public.audit_log                 enable row level security;
+alter table public.platform_defaults         enable row level security;
+
+-- The visitor who has not signed in gets nothing at all.
+revoke all on all tables in schema public from anon;
+
+-- Every policy starts with "this company". (select …) lets Postgres work the
+-- caller out once per query instead of once per row.
+create policy shops_read   on public.shops for select to authenticated using (id = (select private.shop_id()));
+create policy shops_rename on public.shops for update to authenticated
+  using (id = (select private.shop_id()) and (select private.can('staff'))) with check (id = (select private.shop_id()));
+
+create policy settings_read   on public.shop_settings for select to authenticated using (shop_id = (select private.shop_id()));
+create policy settings_update on public.shop_settings for update to authenticated
+  using (shop_id = (select private.shop_id()) and ((select private.can('config')) or (select private.can('staff'))))
+  with check (shop_id = (select private.shop_id()));
+
+create policy profiles_read  on public.profiles for select to authenticated using (shop_id = (select private.shop_id()));
+create policy profiles_add   on public.profiles for insert to authenticated with check (shop_id = (select private.shop_id()) and (select private.can('staff')));
+create policy profiles_edit  on public.profiles for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('staff'))) with check (shop_id = (select private.shop_id()));
+
+create policy counters_read on public.counters for select to authenticated using (shop_id = (select private.shop_id()));
+create policy counters_edit on public.counters for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('staff'))) with check (shop_id = (select private.shop_id()));
+
+create policy services_read  on public.services for select to authenticated using (shop_id = (select private.shop_id()));
+create policy services_add   on public.services for insert to authenticated with check (shop_id = (select private.shop_id()) and (select private.can('config')));
+create policy services_edit  on public.services for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('config'))) with check (shop_id = (select private.shop_id()));
+
+create policy suppliers_read   on public.suppliers for select to authenticated using (shop_id = (select private.shop_id()));
+create policy suppliers_add    on public.suppliers for insert to authenticated with check (shop_id = (select private.shop_id()) and (select private.can('suppliers')));
+create policy suppliers_edit   on public.suppliers for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('suppliers'))) with check (shop_id = (select private.shop_id()));
+create policy suppliers_remove on public.suppliers for delete to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('suppliers')));
+
+create policy parts_read on public.parts for select to authenticated using (shop_id = (select private.shop_id()));
+create policy parts_add  on public.parts for insert to authenticated with check (shop_id = (select private.shop_id()) and (select private.can('purchase')));
+create policy parts_edit on public.parts for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('purchase'))) with check (shop_id = (select private.shop_id()));
+
+create policy schedule_read on public.service_schedule for select to authenticated using (shop_id = (select private.shop_id()));
+create policy schedule_add  on public.service_schedule for insert to authenticated with check (shop_id = (select private.shop_id()) and (select private.can('config')));
+create policy schedule_edit on public.service_schedule for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('config'))) with check (shop_id = (select private.shop_id()));
+create policy schedule_remove on public.service_schedule for delete to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('config')));
+create policy ssp_read  on public.service_schedule_parts for select to authenticated using (shop_id = (select private.shop_id()));
+create policy ssp_write on public.service_schedule_parts for all to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('config')))
+  with check (shop_id = (select private.shop_id()) and (select private.can('config')));
+create policy sss_read  on public.service_schedule_services for select to authenticated using (shop_id = (select private.shop_id()));
+create policy sss_write on public.service_schedule_services for all to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('config')))
+  with check (shop_id = (select private.shop_id()) and (select private.can('config')));
+
+create policy customers_read on public.customers for select to authenticated
+  using (shop_id = (select private.shop_id()) and private.customer_visible(id));
+create policy customers_add  on public.customers for insert to authenticated
+  with check (shop_id = (select private.shop_id()) and ((select private.can('edit')) or (select private.can('checkin'))));
+create policy customers_edit on public.customers for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('edit'))) with check (shop_id = (select private.shop_id()));
+
+create policy vehicles_read on public.vehicles for select to authenticated
+  using (shop_id = (select private.shop_id()) and private.customer_visible(customer_id));
+create policy vehicles_add  on public.vehicles for insert to authenticated
+  with check (shop_id = (select private.shop_id()) and ((select private.can('edit')) or (select private.can('checkin'))));
+create policy vehicles_edit on public.vehicles for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('checkin')) and private.customer_visible(customer_id))
+  with check (shop_id = (select private.shop_id()));
+
+create policy vsr_read  on public.vehicle_service_records for select to authenticated
+  using (shop_id = (select private.shop_id()) and exists (select 1 from public.vehicles v where v.id = vehicle_id and private.customer_visible(v.customer_id)));
+create policy vsr_write on public.vehicle_service_records for all to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('checkin')))
+  with check (shop_id = (select private.shop_id()) and (select private.can('checkin')) and recorded_by = (select auth.uid()));
+
+create policy po_read  on public.purchase_orders for select to authenticated using (shop_id = (select private.shop_id()) and (select private.can('purchase')));
+create policy poi_read on public.po_items for select to authenticated using (shop_id = (select private.shop_id()) and (select private.can('purchase')));
+create policy movements_read on public.stock_movements for select to authenticated using (shop_id = (select private.shop_id()) and (select private.can('purchase')));
+
+-- Jobs are opened by the check-in function, never by a bare insert.
+create policy orders_read on public.orders for select to authenticated
+  using (shop_id = (select private.shop_id()) and ((select private.can('all')) or technician_id = (select auth.uid()) or advisor_id = (select auth.uid())));
+create policy orders_edit on public.orders for update to authenticated
+  using (shop_id = (select private.shop_id()) and ((select private.can('all')) or technician_id = (select auth.uid()) or advisor_id = (select auth.uid())))
+  with check (shop_id = (select private.shop_id()));
+
+create policy inspection_read on public.inspection_items for select to authenticated using (private.order_visible(order_id));
+create policy inspection_mark on public.inspection_items for update to authenticated
+  using (private.order_visible(order_id)) with check (shop_id = (select private.shop_id()));
+create policy items_read on public.order_items for select to authenticated using (private.order_visible(order_id));
+
+create policy notes_read on public.job_notes for select to authenticated using (private.order_visible(order_id));
+create policy notes_add  on public.job_notes for insert to authenticated
+  with check (shop_id = (select private.shop_id()) and author_id = (select auth.uid()) and private.order_visible(order_id)
+              and exists (select 1 from public.orders o where o.id = order_id and o.stage not in ('completed','declined')));
+create policy events_read on public.order_events for select to authenticated using (private.order_visible(order_id));
+
+create policy payments_read on public.payments for select to authenticated
+  using (shop_id = (select private.shop_id()) and ((select private.can('pay')) or (select private.can('revenue'))));
+
+create policy followups_read on public.follow_ups for select to authenticated using (shop_id = (select private.shop_id()) and (select private.can('edit')));
+create policy followups_add  on public.follow_ups for insert to authenticated
+  with check (shop_id = (select private.shop_id()) and (select private.can('edit')) and created_by = (select auth.uid()));
+create policy followups_edit on public.follow_ups for update to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.can('edit'))) with check (shop_id = (select private.shop_id()));
+
+create policy audit_add  on public.audit_log for insert to authenticated
+  with check (shop_id = (select private.shop_id()) and actor_id = (select auth.uid()));
+create policy audit_read on public.audit_log for select to authenticated
+  using (shop_id = (select private.shop_id()) and (select private.app_role()) = 'owner');
+
+create policy defaults_read on public.platform_defaults for select to authenticated using (true);
+revoke insert, update, delete on public.platform_defaults from authenticated;
+revoke update, delete on public.audit_log, public.order_events from authenticated;
+
+-- ============================================================ cost and price, hidden properly
+-- Row rules cannot hide a column, so the columns themselves are withheld from
+-- every signed-in user, and handed back only through functions that check the
+-- company's matrix: price with "price", cost with "cost".
+revoke select on public.parts, public.services, public.order_items, public.po_items from authenticated;
+grant select (id, shop_id, sku, name, category, stock, reserved, reorder_at, supplier_id, zone, image_path) on public.parts to authenticated;
+grant select (id, shop_id, name, active) on public.services to authenticated;
+grant select (id, shop_id, order_id, kind, part_id, service_id, name, qty, approved, needs_price, answers_finding, added_by) on public.order_items to authenticated;
+grant select (id, shop_id, po_id, part_id, qty) on public.po_items to authenticated;
+
+create or replace function public.part_prices()
+returns table (part_id uuid, price_cents integer, cost_cents integer)
+language sql stable security definer set search_path = '' as $$
+  select p.id,
+         case when private.can('price') then p.price_cents end,
+         case when private.can('cost')  then p.cost_cents end
+    from public.parts p where p.shop_id = private.shop_id()
+$$;
+create or replace function public.service_prices()
+returns table (service_id uuid, price_cents integer, cost_cents integer)
+language sql stable security definer set search_path = '' as $$
+  select s.id,
+         case when private.can('price') then s.price_cents end,
+         case when private.can('cost')  then s.cost_cents end
+    from public.services s where s.shop_id = private.shop_id()
+$$;
+create or replace function public.order_item_prices(p_order uuid)
+returns table (item_id uuid, price_cents integer, cost_cents integer)
+language sql stable security definer set search_path = '' as $$
+  select i.id,
+         case when private.can('price') then i.price_cents end,
+         case when private.can('cost')  then i.cost_cents end
+    from public.order_items i
+   where i.order_id = p_order and private.order_visible(p_order)
+$$;
+create or replace function public.po_item_costs(p_po uuid)
+returns table (item_id uuid, cost_cents integer)
+language sql stable security definer set search_path = '' as $$
+  select i.id, i.cost_cents from public.po_items i
+   where i.po_id = p_po and i.shop_id = private.shop_id() and private.can('cost')
+$$;
+
+-- ============================================================ creating a workshop
+-- The one write before anyone belongs to a company. The signed-in user becomes
+-- the owner of a new workshop that starts from the platform's defaults, with or
+-- without the sample parts catalogue (at zero stock), as the app's setup offers.
+create or replace function public.create_shop(p_name text, p_owner_name text, p_username text default null, p_with_catalogue boolean default true)
+returns uuid
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid(); v_shop uuid; v_id uuid; d jsonb; x jsonb;
+  v_svc jsonb := '{}'; v_sup jsonb := '{}'; v_pos integer := 0;
+begin
+  if v_uid is null then raise exception 'sign in first'; end if;
+  -- A company is only created once its owner has confirmed their email address.
+  if not exists (select 1 from auth.users u where u.id = v_uid and u.email_confirmed_at is not null) then
+    raise exception 'confirm your email address first';
+  end if;
+  if exists (select 1 from public.profiles where id = v_uid) then raise exception 'this account already belongs to a workshop'; end if;
+  p_name := btrim(coalesce(p_name, '')); p_owner_name := btrim(coalesce(p_owner_name, ''));
+  if p_name = '' or char_length(p_name) > 24 then raise exception 'the workshop name must be 1 to 24 characters'; end if;
+  if p_owner_name = '' then raise exception 'give the owner''s name'; end if;
+
+  select jsonb_object_agg(key, value) into d from public.platform_defaults;
+  if d is null or not (d ? 'perms' and d ? 'lists' and d ? 'timings' and d ? 'schedule') then
+    raise exception 'the platform defaults have not been loaded';
+  end if;
+
+  insert into public.shops (name) values (p_name) returning id into v_shop;
+  insert into public.shop_settings (shop_id, app_name, currency, tax_label, tax_rate, perms, lists, timings, area_words)
+  values (v_shop, p_name, d->'money'->>'currency', d->'money'->>'tax_label', (d->'money'->>'tax_rate')::numeric,
+          d->'perms', d->'lists', d->'timings', coalesce(d->'area_words', '[]'));
+  insert into public.counters (shop_id, kind, prefix, next) values
+    (v_shop, 'order', coalesce(d->'numbering'->>'order', 'WO-'), 1001),
+    (v_shop, 'po', coalesce(d->'numbering'->>'po', 'PO-'), 101),
+    (v_shop, 'invoice', 'INV-', 1);
+  insert into public.profiles (id, shop_id, full_name, username, role) values (v_uid, v_shop, p_owner_name, nullif(btrim(coalesce(p_username, '')), ''), 'owner');
+
+  if p_with_catalogue then
+    for x in select value from jsonb_array_elements(coalesce(d->'services', '[]')) loop
+      insert into public.services (shop_id, name, price_cents, cost_cents)
+      values (v_shop, x->>'name', (x->>'price_cents')::integer, (x->>'cost_cents')::integer) returning id into v_id;
+      v_svc := v_svc || jsonb_build_object(x->>'key', v_id);
+    end loop;
+    for x in select value from jsonb_array_elements(coalesce(d->'catalogue'->'suppliers', '[]')) loop
+      insert into public.suppliers (shop_id, name, phone) values (v_shop, x->>'name', coalesce(x->>'phone', '')) returning id into v_id;
+      v_sup := v_sup || jsonb_build_object(x->>'key', v_id);
+    end loop;
+    for x in select value from jsonb_array_elements(coalesce(d->'catalogue'->'parts', '[]')) loop
+      insert into public.parts (shop_id, sku, name, category, reorder_at, cost_cents, price_cents, supplier_id)
+      values (v_shop, x->>'sku', x->>'name', x->>'category', (x->>'reorder_at')::integer,
+              (x->>'cost_cents')::integer, (x->>'price_cents')::integer, (v_sup->>(x->>'supplier'))::uuid);
+    end loop;
+  end if;
+
+  -- The schedule's intervals always come; what counts as doing each item only with the catalogue.
+  for x in select value from jsonb_array_elements(d->'schedule') loop
+    v_pos := v_pos + 1;
+    insert into public.service_schedule (shop_id, name, zone, car_part, every_km, every_months, on_condition, position)
+    values (v_shop, x->>'name', x->>'zone', coalesce(x->>'car_part', ''), (x->>'every_km')::integer,
+            (x->>'every_months')::integer, coalesce((x->>'on_condition')::boolean, false), v_pos)
+    returning id into v_id;
+    if p_with_catalogue then
+      insert into public.service_schedule_parts (shop_id, schedule_id, part_id)
+        select v_shop, v_id, p.id from public.parts p
+         where p.shop_id = v_shop and p.sku in (select jsonb_array_elements_text(coalesce(x->'parts', '[]')));
+      insert into public.service_schedule_services (shop_id, schedule_id, service_id)
+        select v_shop, v_id, (v_svc->>t.k)::uuid from jsonb_array_elements_text(coalesce(x->'services', '[]')) as t(k) where v_svc ? t.k;
+    end if;
+  end loop;
+
+  insert into public.audit_log (shop_id, actor_id, action, entity, entity_id, detail)
+  values (v_shop, v_uid, 'create', 'shop', v_shop, jsonb_build_object('catalogue', p_with_catalogue));
+  return v_shop;
+end $$;
+
+-- Only signed-in users call the API functions; nobody else.
+revoke all on function public.create_shop(text, text, text, boolean) from public, anon;
+revoke all on function public.part_prices() from public, anon;
+revoke all on function public.service_prices() from public, anon;
+revoke all on function public.order_item_prices(uuid) from public, anon;
+revoke all on function public.po_item_costs(uuid) from public, anon;
+grant execute on function public.create_shop(text, text, text, boolean) to authenticated;
+grant execute on function public.part_prices() to authenticated;
+grant execute on function public.service_prices() to authenticated;
+grant execute on function public.order_item_prices(uuid) to authenticated;
+grant execute on function public.po_item_costs(uuid) to authenticated;
+
+commit;

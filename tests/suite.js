@@ -11,7 +11,7 @@ const PERM_KEYS=RAW.match(/owner:\s*\{([^}]+)\}/)[1].split(',').map(s=>s.split('
 const DBKEY=RAW.match(/var KEY = "([^"]+)"/)[1];
 const session=(userId='s1',at=Date.now())=>JSON.stringify({userId,at,remember:true});
 function app(storage,opts={}){
-  const dom=new JSDOM(RAW,{runScripts:'dangerously',url:'https://nexauto.test/',beforeParse(w){
+  const dom=new JSDOM(RAW,{runScripts:'dangerously',url:opts.url||'https://nexauto.test/',beforeParse(w){
     w.confirm=()=>true;
     if(!opts.anon&&!opts.session) w.localStorage.setItem('nexauto_session',session());
     if(storage) for(const k in storage) w.localStorage.setItem(k,storage[k]);
@@ -54,7 +54,7 @@ function app(storage,opts={}){
 // Windows built inside a check are closed when it ends. Ones built at section
 // scope are shared by later checks, so they sit below the mark and survive.
 const OPEN=[];
-function T(name,fn){const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
+function T(name,fn){if(process.env.TRACE)console.error('> '+section+' | '+name);const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
 // A section's shared windows are done with once the next section starts. Left
 // open, every section's window lived to the end of the run and the suite ran
 // out of memory as it grew.
@@ -1289,6 +1289,28 @@ T('It is the device\'s, not the shop\'s: nothing is saved in the workshop data',
 T('Dark tells date pickers, dropdowns and scroll bars to be dark too',()=>/:root\[data-theme="dark"\]\{\s*color-scheme:dark;/.test(RAW)&&/:root:not\(\[data-theme="light"\]\)\{[^}]*color-scheme:dark;/.test(RAW));
 T('The phone\'s browser bar matches the theme',()=>{const b=app();b.setTab('general');b.click('[data-action="theme-mode"][data-m="dark"]');return b.$$('meta[name="theme-color"]').length===2&&b.$$('meta[name="theme-color"]').every(m=>m.getAttribute('content')==='#0F1210');});
 T('No script errors',()=>{const b=app();b.setTab('general');['dark','light','system'].forEach(m=>b.click(`[data-action="theme-mode"][data-m="${m}"]`));b.go('dashboard');b.go('reports');return b.errs.length===0;});
+}
+
+// ============ 58. DEV, UAT AND PRODUCTION ============
+// One file, published three times on one address. Each copy keeps its own data
+// and sign-in, and says which it is, so a test in UAT never touches production.
+S('58 Dev, UAT and production');
+{
+const at=(path,storage,opts={})=>app(storage,Object.assign({url:'https://nexauto.test'+path},opts));
+const badge=b=>{const e=b.$('#envBadge');return e&&!e.hidden?e.textContent:'';};
+T('Production shows no badge and keeps the usual storage names',()=>{const b=at('/NEXAUTO/');return badge(b)===''&&!b.d.documentElement.dataset.env&&!!b.w.localStorage.getItem(DBKEY);});
+T('UAT says so on every screen, sign-in included',()=>{const b=at('/NEXAUTO/uat/',null,{anon:true});return badge(b).startsWith('UAT')&&b.d.documentElement.dataset.env==='uat'&&b.d.title.startsWith('[UAT]');});
+T('Development says so too',()=>{const b=at('/NEXAUTO/dev/');return badge(b).startsWith('DEV')&&b.d.title.startsWith('[Development]');});
+T('Each copy keeps its own data',()=>{const b=at('/NEXAUTO/uat/',null,{session:JSON.stringify({userId:'s1',at:Date.now(),remember:true})});const ls=b.w.localStorage;return !!ls.getItem(DBKEY+'_uat')&&!ls.getItem(DBKEY)&&!ls.getItem(DBKEY+'_dev');});
+// A copy's own sign-in lives under its own name, so a test signs in there.
+const signedIn=(path,storage)=>{const env=path.includes('/uat/')?'_uat':path.includes('/dev/')?'_dev':'';return at(path,Object.assign({},storage||{},{['nexauto_session'+env]:session()}),{anon:true});};
+T('Changing data in UAT leaves production untouched',()=>{const prod=app();const before=prod.storage()[DBKEY];
+  const u=signedIn('/NEXAUTO/uat/',prod.storage());u.go('customers');u.click('[data-action="new-customer"]');
+  u.F('name').value='UAT only';u.F('phone').value='9111 0000';u.F('plate').value='UAT 1';u.F('model').value='Honda Jazz';u.submit();
+  const s=u.storage();return u.authed()&&!u.modalOpen()&&JSON.parse(s[DBKEY+'_uat']).customers.some(c=>c.name==='UAT only')&&s[DBKEY]===before;});
+T('Signing in to one copy does not sign you in to another',()=>{const b=at('/NEXAUTO/uat/',{nexauto_session:JSON.stringify({userId:'s1',at:Date.now(),remember:true})},{anon:true});return !b.authed();});
+T('A path that only contains the letters is not mistaken for a copy',()=>{const b=at('/NEXAUTO/devices/');return badge(b)==='';});
+T('No script errors',()=>{const a1=signedIn('/NEXAUTO/dev/');const a2=signedIn('/NEXAUTO/uat/');a1.go('orders');a2.go('settings');return a1.authed()&&a2.authed()&&a1.errs.length===0&&a2.errs.length===0;});
 }
 
 // ============ REPORT ============

@@ -1,0 +1,97 @@
+# Publishes the three copies of the app to one GitHub Pages site:
+#   production  https://yapseng98.github.io/NEXAUTO/       from main, after approval
+#   UAT         https://yapseng98.github.io/NEXAUTO/uat/   from uat
+#   development https://yapseng98.github.io/NEXAUTO/dev/   from dev
+#
+# Production only ever shows the commit someone approved. Each approval moves the
+# tag live-production to that commit, and every deployment, from any branch,
+# builds production from that tag, so a later dev or UAT deployment can never
+# carry an unapproved change onto the live site.
+name: Deploy
+
+on:
+  push:
+    branches: [dev, uat, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  approve-production:
+    name: Approve for production
+    if: github.ref == 'refs/heads/main'
+    needs: tests
+    runs-on: ubuntu-latest
+    environment: production        # waits here for a required reviewer
+    permissions:
+      contents: write              # to move the live-production tag
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mark this commit as the approved production version
+        run: |
+          git tag -f live-production "$GITHUB_SHA"
+          git push -f origin refs/tags/live-production
+
+  build:
+    name: Build the three copies
+    needs: [tests, approve-production]
+    # Runs for dev and uat (no approval step) and for main once approved.
+    if: always() && needs.tests.result == 'success' && (needs.approve-production.result == 'success' || needs.approve-production.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Assemble production, UAT and development
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          mkdir -p _site/uat _site/dev
+          # production: the last approved commit; before the first approval, main as it is today
+          if git rev-parse -q --verify refs/tags/live-production >/dev/null; then PROD=live-production; else PROD=origin/main; fi
+          git show "$PROD:index.html" > _site/index.html
+          for env in uat dev; do
+            if git rev-parse -q --verify "refs/remotes/origin/$env" >/dev/null; then
+              git show "origin/$env:index.html" > "_site/$env/index.html"
+            else
+              git show "$PROD:index.html" > "_site/$env/index.html"
+            fi
+          done
+          touch _site/.nojekyll
+          echo "production: $(git rev-parse --short "$PROD")"
+          for env in uat dev; do echo "$env: $(git rev-parse --short "origin/$env" 2>/dev/null || echo 'same as production')"; done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:                    # one publish at a time; a waiting approval never blocks dev or UAT
+      group: pages-publish
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

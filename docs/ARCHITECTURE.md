@@ -77,6 +77,10 @@ see the same data. The backend that fixes that is in
 
 ### Storage layout
 
+Development and UAT add `_dev` or `_uat` to every key except the theme, because
+all three copies share one web address and so one browser storage — see
+[RELEASES.md](RELEASES.md).
+
 | Key | Holds | Survives |
 |---|---|---|
 | `nexauto_demo_v8` | The entire database: staff, customers, orders, parts, movements, settings | Until the seed version changes |
