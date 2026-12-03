@@ -67,6 +67,27 @@ Workflow for a feature:
 6. The Orchestrator runs the tests and the screen checks itself, then reports
    to the owner with what was verified and what was not.
 
+Two ways the team works:
+- **Standing chats.** Each member can have its own open chat, named with the
+  `NEXAUTO` prefix so it never mixes with another project's sessions:
+  `NEXAUTO Main` (the Orchestrator), `NEXAUTO BA`, `NEXAUTO Architect`,
+  `NEXAUTO UI-UX`, `NEXAUTO Developer`, `NEXAUTO Reviewer`. The Orchestrator
+  finds them with `ListAgents` and sends work with `SendMessage` to the chat's
+  name. A chat keeps what it learned between tasks. Keep all of them in the same
+  permission mode, or messages wait for approval.
+- **Fresh agents.** When a chat is not open, or when a fresh, independent look is
+  wanted (a second review, parallel designs), the Orchestrator starts the agent
+  of the same role from `.claude/agents/`. It starts with no memory of earlier
+  work, so give it the feature folder.
+
+Commands: `/feature <request>` runs a feature through every step;
+`/review [scope]` runs the Code Reviewer, System Architect and UI/UX Designer
+at once. Hand-overs live in `docs/team/` (see its README); decisions between
+members are logged in `docs/team/DECISIONS.md`.
+
+The team setup (`CLAUDE.md`, `.claude/`, `docs/team/`) is kept the same on
+`dev` and `main`; it is configuration, not the app.
+
 Rules for every member:
 - Stay in your lane. Only the Developer edits the app; everyone else returns a
   document and the Orchestrator files it. After each step the Orchestrator checks
