@@ -15,8 +15,27 @@ docs/team/<feature-slug>/
   04-build.md           Developer: what changed and why, new checks, the test result line
   05-review-1.md        Code Reviewer: findings worst first and the verdict
   05-review-2.md        ... one per round, until approved
+  06-signoff.md         BA (each acceptance criterion met?), Architect (built as designed?), UI/UX (screens ready?)
   07-summary.md         Lead Orchestrator: what was built, how each finding was resolved, what was verified, status
 ```
+
+Every hand-over ends with **For the next member**, **Questions** and
+**Challenges**. The Lead Orchestrator answers or routes each one before the next
+step and writes the answer under it in the same file, so the next member sees
+the whole conversation, not only the conclusion.
+
+## How members talk
+
+- **Through the folder.** Each member reads every earlier hand-over before
+  starting. Nothing important lives only in one chat.
+- **Directly, for questions.** Open chats (`NEXAUTO BA`, `NEXAUTO Architect`,
+  `NEXAUTO UI-UX`, `NEXAUTO Developer`, `NEXAUTO Reviewer`) may ask each other
+  questions about the current task with `SendMessage`, and copy `NEXAUTO Main`
+  on anything that changes a document or a decision. Work is assigned only by
+  the Lead Orchestrator.
+- **Cross-checking.** In a review, each member reads the others' findings and
+  confirms, disputes or adds. At the end of a feature, each member signs off in
+  its own area.
 
 Whole-system and ad-hoc reviews go in `docs/team/reviews/<date>-<scope>.md`.
 

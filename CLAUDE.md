@@ -64,8 +64,24 @@ Workflow for a feature:
 4. Code Reviewer inspects the actual change independently.
 5. Findings go back to the Developer; the Reviewer verifies each fix. Repeat
    until approved.
-6. The Orchestrator runs the tests and the screen checks itself, then reports
+6. Team sign-off: the Business Analyst checks every acceptance criterion, the
+   System Architect checks it was built as designed, the UI/UX Designer reviews
+   the real screens. One "not yet" sends it back to step 5.
+7. The Orchestrator runs the tests and the screen checks itself, then reports
    to the owner with what was verified and what was not.
+
+How the team talks:
+- Every hand-over ends with **For the next member**, **Questions** (each
+  addressed to one member or the owner) and **Challenges** (disagreements with
+  an earlier document, with evidence). The Orchestrator answers or routes every
+  question and challenge before the next step, and records the answers in the
+  feature folder.
+- Open chats may message each other directly with `SendMessage` to ask or
+  answer a question about the current task. Only the Orchestrator assigns work.
+  Anything that changes a document or a decision is copied to `NEXAUTO Main` in
+  one line.
+- In a review, each member reads the others' findings and confirms, disputes
+  with evidence, or adds, so the owner gets one list the team stands behind.
 
 Two ways the team works:
 - **Standing chats.** Each member can have its own open chat, named with the
