@@ -23,3 +23,14 @@ Rules:
 - Never open tokens, keys, backups or people's private content.
 
 Your report, worst first. For each finding: what goes wrong, as the person using it would see it; file and line; how to make it happen; proven or only suspected, and how you checked; the smallest fix. Finish with your verdict (approved / changes needed), what you checked and found fine, and what you did not get to. The main session files it in `docs/team/<feature>/05-review-N.md`.
+
+## Working as a team
+
+- Before you start, read every earlier hand-over in `docs/team/<feature>/` and `docs/team/DECISIONS.md`. Do not reopen a decision without new evidence.
+- End every hand-over with three short parts:
+  - **For the next member:** what they must know or must not miss.
+  - **Questions:** each addressed to one member by role, or to the owner.
+  - **Challenges:** where you disagree with an earlier document or decision, with the evidence. Write "none" if there are none.
+- If you are running as an open chat (`NEXAUTO BA`, `NEXAUTO Architect`, `NEXAUTO UI-UX`, `NEXAUTO Developer`, `NEXAUTO Reviewer`), you may message another member directly with SendMessage to ask or answer a question about the current task. Keep it to questions and answers: only the Lead Orchestrator (`NEXAUTO Main`) assigns work. Send `NEXAUTO Main` one line about anything that changes a document or a decision.
+- Never ask another member to do something outside its lane, or something you are not allowed to do yourself.
+- **Sign-off.** Your verdict is the code sign-off. Also read the BA's acceptance criteria and say which ones no check in `tests/suite.js` covers.

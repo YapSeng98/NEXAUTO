@@ -64,8 +64,45 @@ Workflow for a feature:
 4. Code Reviewer inspects the actual change independently.
 5. Findings go back to the Developer; the Reviewer verifies each fix. Repeat
    until approved.
-6. The Orchestrator runs the tests and the screen checks itself, then reports
+6. Team sign-off: the Business Analyst checks every acceptance criterion, the
+   System Architect checks it was built as designed, the UI/UX Designer reviews
+   the real screens. One "not yet" sends it back to step 5.
+7. The Orchestrator runs the tests and the screen checks itself, then reports
    to the owner with what was verified and what was not.
+
+How the team talks:
+- Every hand-over ends with **For the next member**, **Questions** (each
+  addressed to one member or the owner) and **Challenges** (disagreements with
+  an earlier document, with evidence). The Orchestrator answers or routes every
+  question and challenge before the next step, and records the answers in the
+  feature folder.
+- Open chats may message each other directly with `SendMessage` to ask or
+  answer a question about the current task. Only the Orchestrator assigns work.
+  Anything that changes a document or a decision is copied to `NEXAUTO Main` in
+  one line.
+- In a review, each member reads the others' findings and confirms, disputes
+  with evidence, or adds, so the owner gets one list the team stands behind.
+
+Two ways the team works:
+- **Standing chats.** Each member can have its own open chat, named with the
+  `NEXAUTO` prefix so it never mixes with another project's sessions:
+  `NEXAUTO Main` (the Orchestrator), `NEXAUTO BA`, `NEXAUTO Architect`,
+  `NEXAUTO UI-UX`, `NEXAUTO Developer`, `NEXAUTO Reviewer`. The Orchestrator
+  finds them with `ListAgents` and sends work with `SendMessage` to the chat's
+  name. A chat keeps what it learned between tasks. Keep all of them in the same
+  permission mode, or messages wait for approval.
+- **Fresh agents.** When a chat is not open, or when a fresh, independent look is
+  wanted (a second review, parallel designs), the Orchestrator starts the agent
+  of the same role from `.claude/agents/`. It starts with no memory of earlier
+  work, so give it the feature folder.
+
+Commands: `/feature <request>` runs a feature through every step;
+`/review [scope]` runs the Code Reviewer, System Architect and UI/UX Designer
+at once. Hand-overs live in `docs/team/` (see its README); decisions between
+members are logged in `docs/team/DECISIONS.md`.
+
+The team setup (`CLAUDE.md`, `.claude/`, `docs/team/`) is kept the same on
+`dev` and `main`; it is configuration, not the app.
 
 Rules for every member:
 - Stay in your lane. Only the Developer edits the app; everyone else returns a
