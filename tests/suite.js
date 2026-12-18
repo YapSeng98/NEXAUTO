@@ -1305,7 +1305,7 @@ const at=(path,storage,opts={})=>app(storage,Object.assign({url:'https://nexauto
 const badge=b=>{const e=b.$('#envBadge');return e&&!e.hidden?e.textContent:'';};
 T('Production shows no badge and keeps the usual storage names',()=>{const b=at('/NEXAUTO/');return badge(b)===''&&!b.d.documentElement.dataset.env&&!!b.w.localStorage.getItem(DBKEY);});
 T('UAT says so on every screen, sign-in included',()=>{const b=at('/NEXAUTO/uat/',null,{anon:true});return badge(b).startsWith('UAT')&&b.d.documentElement.dataset.env==='uat'&&b.d.title.startsWith('[UAT]');});
-T('Development says so too',()=>{const b=at('/NEXAUTO/dev/');return badge(b).startsWith('DEV')&&b.d.title.startsWith('[Development]');});
+T('Development says so too, as DEV',()=>{const b=at('/NEXAUTO/dev/');return badge(b).startsWith('DEV')&&b.d.title.startsWith('[DEV] ');});
 // Signed in to the UAT copy, because nothing is written before a sign-in (section 63).
 T('Each copy keeps its own data',()=>{const b=at('/NEXAUTO/uat/',{nexauto_session_uat:session()},{anon:true});const ls=b.w.localStorage;return !!ls.getItem(DBKEY+'_uat')&&!ls.getItem(DBKEY)&&!ls.getItem(DBKEY+'_dev');});
 // A copy's own sign-in lives under its own name, so a test signs in there.

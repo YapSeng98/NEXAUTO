@@ -1936,7 +1936,7 @@ function buildHistory(now, baseCustomers, inventory, staff){
    lockouts under its own names, so testing in one never touches another. */
 var APP_ENV = /\/uat(\/|$)/i.test(location.pathname) ? "uat" : /\/dev(\/|$)/i.test(location.pathname) ? "dev" : "production";
 var ENV_SUFFIX = APP_ENV === "production" ? "" : "_" + APP_ENV;
-var ENV_LABEL = {dev:"Development", uat:"UAT"}[APP_ENV] || "";
+var ENV_LABEL = {dev:"DEV", uat:"UAT"}[APP_ENV] || "";
 
 /* ================= storage ================= */
 // Bump BOTH of these whenever the seed gains a field, or returning visitors keep
