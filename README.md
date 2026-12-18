@@ -15,17 +15,19 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Orders | Check in vehicles, inspection, build and send quotes, a printable customer quotation, approve or decline, extra-work approval, payment, shared job notes |
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
 | Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history |
-| Customers | Customer profiles, multiple vehicles with a photo and paint colour, service history, lifetime spend, follow-ups raised by the app or added by hand (an insurance or road tax renewal, a promised call) |
+| Customers | Customer profiles, multiple vehicles with a photo and paint colour, service history, lifetime spend, follow-ups raised by the app or added by hand (an insurance or road tax renewal, a promised call). A plate already on file is refused, however it is spaced; a phone number is one number with or without spaces or the workshop's country code (+65 8101 1001 = 8101 1001), and search finds it either way |
 | Car view | The customer's own car in 3D — one model for every car, in its own paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (every maintenance item, most urgent first, with where it is on the car; pick one and that exact part lights up and the camera goes to it) and **Parts in stock** (what you keep for each area). Put anything due on the quote in one click; print a **health report** for the customer |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
 | Reports | Revenue over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
-| Settings | Five tabs — General (light or dark theme for this device, following the system unless you pick one; workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, discount cap, quote validity, **Clear test data** to start clean while keeping the setup, and Reset demo data), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
+| Settings | Five tabs — General (light or dark theme for this device, following the system unless you pick one; workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, the country code for phone numbers, discount cap, quote validity, **Clear test data** to start clean while keeping the setup, and Reset demo data; in a workshop of your own these read **Clear jobs and customers** and **Load the demo**), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
 
 ## Signing in
 
 Each user signs in with their own username and password. What you see depends on
-that user's role. The demo accounts are listed on the login screen, and clicking
-one fills the form:
+that user's role. While the demo is loaded, its accounts are listed on the login
+screen, and clicking one fills the form. Once a workshop of your own is created,
+the login screen no longer lists them, hints at them or calls itself a demo; it
+still says that the data is kept in this browser.
 
 | Role | Username | Password |
 |---|---|---|
@@ -40,10 +42,44 @@ people, not by them: the owner adds a user in **Settings → Users** and hands o
 a username and temporary password.
 
 A brand-new workshop starts from **Create your workshop** on the sign-in page.
-Give it a name, create the owner's account, and choose whether to keep the sample
-parts list. You get an empty shop — no jobs, no customers, no history — with the
-sample parts at zero stock so you count your own in. It replaces whatever is in
-that browser, demo included. Sessions last
+Give it a name, create the owner's account, and choose whether to start with a
+basic parts list. You get an empty shop — no jobs, no customers, no history. The
+basic parts list has names, categories and reorder levels only: no prices, no
+costs and no stock, so you set your own prices and count your stock in. Until a
+part has a price it shows **No price yet**, and quoting it adds a line that needs
+a price: the quote cannot be sent or approved, nor the customer pay, until
+someone sets it. The jobs list says **Needs pricing** for it, and the printed
+quotation shows **Price to follow** on that line and "1 item still to price" in
+place of a total. A part with a price but no cost can be sold, with a warning
+that the job's profit will not show until the part has a cost: its job says
+**Profit not available yet**, and the dashboard, the analysis and Reports leave
+it out of gross profit and margin and say how many jobs they left out (revenue
+still counts it). Its suppliers come with their names only, no phone numbers. The services you
+charge for keep their names but start with no price, like the parts: set each one in
+**Settings → Lists**. Until then it shows **No price yet**, and quoting it adds a line that needs a price.
+While any line needs a price, the job panel reads like the printed quote: what is **Priced so far**,
+"Total: N items still to price" and "Profit not available yet: N lines still to price", never "Total $0".
+With a tax rate set, net figures say "(before GST)" (the workshop's own tax name), and every margin is
+over net. The profit change against the period before says **not comparable** when jobs were left out.
+A workshop made this way is never treated as the demo, even if its owner picks a
+demo username and password.
+
+If the browser already holds a workshop (the demo once someone has signed in to
+it, or one you created), the form says everything that will be deleted, for
+example "306 jobs and 53 customers in this browser will be deleted. Everything
+else in NEXAUTO goes with them: 5 staff accounts, the parts list (10 parts) and
+its stock, 3 suppliers, 2 purchase orders, the stock history (354 entries) and all
+its settings", and goes ahead only once you
+type that workshop's name. If another tab creates or replaces a workshop while
+the form is open, it stops and asks you to open it again. In a fresh browser there
+is nothing to delete and no extra step. **Settings → Load the demo** in a workshop
+of your own asks for its name the same way. If the browser's storage is full,
+neither goes ahead: nothing is deleted and you are told why (the main copy,
+`/uat/` and `/dev/` share one browser's storage). A second tab of the app reads
+the browser again before anyone signs in, and follows another tab's saves, so it
+never writes an old copy over a newer one; a job note, inspection note or question
+you are typing keeps its words and cursor when that happens. Coming back to the
+tab with the browser's Back button reads the browser again too. Sessions last
 12 hours, and are kept after closing the tab only if you tick **Keep me signed
 in**. Five wrong passwords lock that username for a minute.
 
@@ -142,7 +178,7 @@ docs/
   RELEASES.md         Development, UAT and production: branches, approval, one-time GitHub settings
   SCALE.md            Big companies and many users: load balancing, pooling, replicas,
                       what happens when the database or the network fails, measured limits
-  TEST_REPORT.md      Results of the 821 automated checks
+  TEST_REPORT.md      Results of the 1009 automated checks
 .github/workflows/
   deploy.yml          Tests, then publishes dev and UAT at once and production after approval
   tests.yml           Tests every pull request into uat or main
@@ -162,7 +198,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 821 passed, 0 failed`. It runs in three parts, each in a fresh process, because one process holding every simulated window runs out of memory; `SHARD=2/3 node tests/suite.js` runs one part on its own.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 1009 passed, 0 failed`. It runs in three parts, each in a fresh process, because one process holding every simulated window runs out of memory; `SHARD=2/3 node tests/suite.js` runs one part on its own.
 
 ## Making it your own
 
@@ -171,7 +207,7 @@ all of this in **Settings**, and it takes effect immediately:
 
 | Tab | What you control | Who |
 |---|---|---|
-| General | The workshop's name, its address, phone and registration number (all printed on the quotation), the brand colour, and the money rules — currency, tax, how much an advisor may discount without asking, and how long a quote stays valid | Owner, except the money rules which a manager may set too |
+| General | The workshop's name, its address, phone and registration number (all printed on the quotation), the brand colour, and the money rules — currency, tax, the country code phone numbers are matched with (+65 unless changed), how much an advisor may discount without asking, and how long a quote stays valid | Owner, except the money rules which a manager may set too |
 | Users | Who works here, their role and credentials; and how long a session lasts before it expires | Owner |
 | Roles | What each role is allowed to do, as a tick-box matrix | Owner |
 | Lists | **Services and labour prices**, plus the inspection checklist, payment methods, part categories, stock adjustment reasons and customer tiers | Owner or manager |
@@ -236,9 +272,19 @@ the visitor controls. Specifically:
 Everything in that list is fixed by moving the data and the rules to a server.
 [docs/SUPABASE_PLAN.md](docs/SUPABASE_PLAN.md) is the plan for doing that.
 
+**Known bugs, not fixed yet** (found on 2026-12-05): "Create your workshop" on
+the sign-in page asks for the current workshop's name before it replaces the data
+(since 2026-12-16), but still needs no sign-in, and that name is shown on the same
+page; changing the tax rate changes past revenue and quotes already
+sent; the discount cap can be beaten by removing a line after discounting; a job
+cannot be cancelled; some Settings actions don't re-check the permission (see
+[docs/ROLES.md](docs/ROLES.md)). The full list of 18, with the questions for the
+owner, is in
+[docs/team/reviews/2026-12-05-onboarding.md](docs/team/reviews/2026-12-05-onboarding.md).
+
 ## Roadmap
 
-1. **Phase 0, now:** SRI hashes on CDN scripts (done), every company-specific value in settings (done), a CSP, the demo credentials shown for the demo company only, and every write routed through one data layer
+1. **Phase 0, now:** SRI hashes on CDN scripts (done), every company-specific value in settings (done), a CSP, the demo credentials shown for the demo company only (done), and every write routed through one data layer
 2. Supabase backend for many companies, each separate with its own staff, settings and data: schema, Row Level Security from each company's own permission matrix, real auth ([plan](docs/SUPABASE_PLAN.md))
 3. Atomic stock and payment operations, plus an append-only audit log
 4. Billing: invoice numbers, GST, deposits, partial payments, PDF invoices

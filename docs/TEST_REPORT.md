@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 821 of 821 checks passed.**
+**Result: 1009 of 1009 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -68,10 +68,210 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Dev, UAT and production | 8 | 8 |
 | The dashboard hero | 11 | 11 |
 | Clearing test data | 10 | 10 |
+| Plates already registered | 8 | 8 |
+| Phone numbers by their digits | 9 | 9 |
+| Create your workshop asks first | 11 | 11 |
+| Sign-in page of a real workshop | 7 | 7 |
+| A real workshop is not the demo | 12 | 12 |
+| A created workshop is never the demo | 6 | 6 |
+| Create your workshop reads the browser again | 5 | 5 |
+| The wipe warning names everything | 5 | 5 |
+| A stale tab does not save over another tab | 8 | 8 |
+| No silent success when storage is full | 7 | 7 |
+| A basic parts list has no made-up prices | 15 | 15 |
+| Phone numbers with or without the country code | 12 | 12 |
+| Profit only where every part has a cost | 11 | 11 |
+| A quote with lines still to price | 9 | 9 |
+| A price without a cost warns | 7 | 7 |
+| Typing survives another tab's save | 8 | 8 |
+| No "done" when nothing was saved | 12 | 12 |
+| Search, country code and Add part wording | 7 | 7 |
+| Totals with lines to price, and like-for-like profit | 16 | 16 |
+| New workshop services start with no price | 13 | 13 |
+
+## Money follow-up, fourth pass
+
+29 new checks in sections 79 and 80; 1009 in all. Run on the round 3 build (index.html sha1
+74ad342c), 22 of them fail; the other 7 confirm what must not move (a priced job's panel, a
+like-for-like profit change, no "(before ...)" with tax off, the demo's service prices, a
+service priced in Settings first). Covered: the job panel while a line needs a price (F1),
+"not comparable" profit changes (F2), no profit line under "Not available yet" (F3), margins over
+net with "(before GST)" (F4 and the nit), and a new workshop's services with no price.
+
+## Money and review follow-up (v0.31.4, third pass)
+
+54 new checks in sections 73 to 78; 980 in all. Run on the round 2 build
+(index.html sha1 6fa42c46), 36 of them fail, and so does the changed check in
+section 72; the other 18 confirm what already worked and must keep working (a
+job whose parts all have a cost reads as before, labour at cost 0 holds nothing
+back, the demo has no line without a cost, a fully priced quote prints as
+before, someone who cannot see costs is told nothing about them). Logs in
+`qa/fail-before/money-and-tabs/`.
+
+The Accountant's rule, used everywhere: a part line has no cost when its cost is
+not above 0.
+
+- **Profit only where every part has a cost (73).** A job with such a line says
+  "Profit not available yet: 1 part line has no cost", and the line says "no
+  cost yet". Today's gross profit on the dashboard, the analysis tile and
+  Reports leave that job out: "$26, Margin 43% · 1 job left out: a part has no
+  cost yet", each margin over the jobs left in; with none left in, "Not
+  available yet". The profit line under the tile leaves the same jobs out; the
+  revenue line keeps them. Revenue still counts every paid job. Where the money comes
+  from shows takings from all jobs and margins only from costed ones, and says
+  how many it left out. The demo has no part or labour line without a cost, so
+  none of its figures move.
+- **A quote with lines still to price (74).** The printed quotation shows "Price
+  to follow" on an unpriced line, "Priced so far" for the rest and "1 item still
+  to price" in place of a total; never $0. The jobs list says "Needs pricing".
+  Approving the quote is refused, even by a forced click, the same way as
+  approving extra work. The assistant gets `null` for an unfinished quote total
+  or parts cost, with `linesStillToPrice` and `partLinesWithoutCost`.
+- **A price without a cost warns (75).** Adjust, Add part and adding such a part
+  to a job save it, with one line saying the job's profit will not show until
+  the part has a cost. Without the cost permission, no such line.
+- **Typing survives another tab's save (76).** When another tab saves, a job
+  note, an inspection note or a question being typed keeps its words, cursor and
+  focus through the re-draw. If its job went in the other tab, it says the text
+  has gone with it. Nothing new stored, no re-draw. Coming back from the
+  back-forward cache reads the browser again; an ordinary page show does not.
+- **No "done" when nothing was saved (77).** With the browser full, the storage
+  message stays: no "Colour updated", "added", "placed with", "Test data
+  cleared", "Roles reset", "Added", "Renamed to", "checked in as" or "Welcome
+  back". A short message stays 2.6 s as before; a long one 60 ms a character,
+  up to 10 s.
+- **Search, country code and Add part wording (78).** A search typed with +65 or
+  0065 matches only numbers that start with what follows the code. A country
+  code starting with 0 is refused. Extra work with no price says the customer
+  cannot approve it yet, and adding more of an unpriced part says it still needs
+  a price.
+
+One older check was updated on purpose: section 72's refusal now reads "The
+country code is 1 to 4 digits, not starting with 0, such as +65."
+
+Layout checked again in headless Chrome at 360, 390 and 1440, now also on the
+printed quotation with a line still to price, in a new workshop: 219 screens,
+each exactly as wide as the screen, the bottom bar on screen and answering, the
+DEV badge covering nothing. "Price to follow" ends inside the table at every
+width (right edge 326 of 326 at 360, 356 of 356 at 390, 1062 of 1062 at 1440).
+
+## Review follow-up (v0.31.4, second pass)
+
+58 new checks in sections 66 to 72; 926 in all. Run on the build the Code
+Reviewer looked at (index.html sha1 1b3755c8), 45 of them fail; the other 13
+confirm what already worked and must keep working (the owner can still sign in
+with any username, a changed copy of the same workshop is not refused, a local
+number that starts with 65 keeps its digits, the demo keeps every price). Logs in
+`qa/fail-before/reviewer-followup/`.
+
+- **A created workshop is never the demo (66).** Create your workshop marks the
+  workshop (`settings.ownShop`). Even with the demo's own username and password,
+  the sign-in page shows no demo card, hint or "Demo only", Settings speaks of
+  **Workshop data**, and Load the demo asks for the name. Data version 8 and its
+  storage key are unchanged.
+- **Create your workshop reads the browser again (67).** If another tab saved
+  the demo or created a workshop while the box was open, sending it stops with
+  "This browser now holds Other Tab Motors. Close this box and open it again."
+  and nothing is replaced. Opened again, it warns about that workshop and needs
+  its name. The same workshop, changed meanwhile, goes ahead.
+- **The wipe warning names everything (68).** "306 jobs and 53 customers in this
+  browser will be deleted. Everything else in NEXAUTO goes with them: 5 staff
+  accounts (1 inactive), the parts list (10 parts) and its stock, 3 suppliers,
+  2 purchase orders, the stock history (354 entries) and all its settings." No
+  possessive, so no "Motors’s".
+- **A stale tab does not save over another tab (69).** A tab reads the browser
+  again before a sign-in, so a tab opened before a workshop was created signs in
+  to it, and the demo's sign-in is refused there. When another tab saves, this
+  tab takes what it saved: on the sign-in page the name and accounts follow;
+  signed in to a workshop that has gone, it signs out; in the same workshop the
+  other tab's customer shows and survives this tab's next save, and an open form
+  is closed with a message rather than saved against the old copy.
+- **No silent success when storage is full (70).** Create your workshop, Load
+  the demo and Reset demo data stop with "Browser storage is full, so the
+  workshop was not created and nothing was deleted. The other copies of this app
+  in this browser (/uat/ and /dev/) share the same space." (the copies named are
+  the other two, wherever it runs). Nobody is signed in, no welcome, and the old
+  workshop stays. Photos are mentioned only when the workshop has one.
+- **A basic parts list has no made-up prices (71).** A new workshop's parts keep
+  the demo's names, categories and reorder levels, with no cost, price or stock.
+  The parts list, the car view and the part picker say "No price yet"; quoting
+  one adds a line that needs a price, so the quote cannot be sent nor the
+  customer pay until it is set (Set price says what a missing cost does to the
+  reports). A purchase order for them says "No cost yet". The form says "Start
+  with a basic parts list (names only; you add your prices and count your
+  stock)". An empty parts list says why instead of failing on Add part or New PO.
+  The demo is unchanged.
+- **Phone numbers with or without the country code (72).** Settings, Money and
+  quotes holds the workshop's country code, +65 unless changed. "+65 9123 4567",
+  "6591234567" and "0065 9123 4567" are the customer on file as 9123 4567, for
+  both the duplicate check and search; "6512 3456" keeps its digits. A search
+  matches by digits only when it is mostly digits and has at least five of them,
+  so "+65", "(9", "1.5" and "2020" match as text only. With +60, "+60 12 345
+  6789" and "012 345 6789" are one number.
+
+Five older checks were updated on purpose. Four in sections 63 and 65 follow the
+new wording (the wipe warning and the storage-full message); what they check is
+unchanged. In section 37, "The sample parts come in at zero stock" also required
+every part to carry a price; it now reads "The basic parts come in at zero stock,
+with no prices" and requires price and cost 0, which is the point of section 71.
+
+Layout checked again in headless Chrome at 360, 390 and 1440, as before, now also
+on the parts reading of the car view and the Money and quotes form, in the demo
+and in a new workshop with the basic parts list: 210 screens, each exactly as
+wide as the screen, the bottom bar on screen and answering, the DEV badge
+covering nothing. Beside a part on the car view, "No price yet" takes two short
+lines, so it is no wider than a price.
+
+## Login and new customer fixes (v0.31.4)
+
+47 new checks in sections 61 to 65; 868 in all at the time. Run on the previous build (dev
+a67486e), 29 of them fail; the other 18 confirm what already worked and must keep
+working (a new plate is accepted, a fresh browser has no extra step, a new user
+can go all the way, the demo keeps its words).
+
+- **Plates already registered (61).** Add customer, Add vehicle and New order
+  refuse a plate already on file with the same words, "Plate SGP 4021 A is
+  already registered to Tan Wei Ling.", whatever its case and spacing
+  ("sgp4021a"). Nothing is saved.
+- **Phone numbers by their digits (62).** "9123 4567", "91234567" and
+  "9123-4567" are one number: Add customer and New order refuse a second
+  customer with it. A number is saved and shown as typed. Customers search finds
+  a number typed with or without spaces or dashes, and a plate typed without
+  spaces; a search with no digits ("Tan") lists only matching customers.
+- **Create your workshop asks first (63).** Nothing is saved before someone
+  signs in, so in a fresh browser there is no extra step. Once the browser holds
+  the demo or a workshop, the form says what will be deleted ("306 jobs and 53
+  customers in this browser will be deleted", then everything else; see section
+  68) and goes ahead only when that workshop's name is typed; without it,
+  or with a wrong name, it says "Type the current workshop's name, NEXAUTO, to
+  confirm. Nothing has been deleted." A new user goes all the way: creates the
+  workshop, adds staff, a staff member signs in, adds a customer, checks in a car
+  (WO-1001), and a reload keeps it all.
+- **Sign-in page of a real workshop (64).** Once a workshop of your own is
+  here, there is no Demo accounts card (not even an empty one), no "alex.tan"
+  hint, and no "Demo only"; the line that data is stored in this browser stays.
+  A demo account whose password was changed is no longer listed.
+- **A real workshop is not the demo (65).** Settings shows **Workshop data**,
+  **Clear jobs and customers** and **Load the demo**; Load the demo asks for the
+  workshop's name, says what will be deleted, and ends at the sign-in page with
+  the demo accounts. The starter suppliers keep their names but carry no phone
+  numbers. A full browser storage no longer tells a real workshop to reset the
+  demo. The demo keeps all of today's words.
+
+Two older checks now sign in first, because the page no longer writes the demo
+to storage before anyone signs in: "Passwords are not stored in readable form"
+(section 11) and "Each copy keeps its own data" (section 58). What they check is
+unchanged.
+
+Not measurable in the simulated browser, so checked in headless Chrome at 360,
+390 and 1440 (phone mode with touch at 360 and 390), as owner and manager, in the
+demo and in a new empty workshop: on every page the page is exactly as wide as
+the screen and the bottom menu bar is on screen and answers a tap, and the DEV
+badge covers no tab, title or field.
 
 ## Clear test data (v0.31.3)
 
-10 new checks; 821 in all.
+10 new checks; 821 in all at the time.
 
 **Settings → General → Demo and test data → Clear test data** empties what
 testing creates — jobs, customers and their cars, follow-ups, purchase orders and

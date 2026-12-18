@@ -1199,6 +1199,35 @@ body{background:
   /* rows with many figures use three columns, so a card stays short */
   .content .table-wrap.cards.wide tr{grid-template-columns:repeat(3,minmax(0,1fr));}
 }
+
+/* ---------- v0.31.4 fit pass: nothing wider than the screen, nothing under the badge ---------- */
+/* A chart column's figure is laid out only while it shows. At rest, the hidden
+   figures of the outer columns still counted towards the page's width, so a
+   390 px phone got a 420 px page and Chrome pushed the bottom menu bar off the
+   screen. */
+.col::after{display:none;}
+.col:hover::after,.col:focus-visible::after{display:block;}
+/* Below the wide layout the figure spans the chart above the columns and wraps,
+   so a tapped column never widens the page either. */
+@media (max-width:1099px){
+  .col{position:static;}
+  .col::after,.col.at-l::after,.col.at-r::after{left:0;right:0;top:-6px;transform:translateY(-100%);white-space:normal;text-align:center;}
+}
+/* The DEV or UAT badge has a band of its own at the top of the bar under it, so
+   it never covers a tab or a page title. It sits over the bars and under the
+   side panel and dialogs; on the sign-in page, over the page and under its dialog. */
+html[data-authed="1"] .env-badge{z-index:31;}
+html[data-authed="0"] .env-badge{z-index:65;}
+@media (max-width:1099px){ html[data-env] .topbar{padding-top:calc(env(safe-area-inset-top,0px) + 40px);} }
+@media (min-width:1100px){ html[data-env] .sidebar{padding-top:calc(env(safe-area-inset-top,0px) + 40px);} }
+/* Create your workshop and Load the demo say plainly what will be deleted. */
+.wipe-warn{margin:0 0 16px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;color:var(--text-primary);
+  background:var(--red-light);border:1px solid color-mix(in srgb, var(--red) 35%, transparent);}
+.wipe-warn b{color:var(--red);font-weight:600;}
+.no-figure{color:var(--text-muted);font-weight:400;font-size:12.5px;white-space:nowrap;}
+.qd-table td.qd-tbc{color:var(--text-secondary);font-style:italic;}
+/* beside the stock badge and Adjust, "No price yet" takes two short lines, as narrow as a price, so the part's name keeps its room */
+.car-part .r .no-figure{white-space:normal;display:inline-block;max-width:4.6em;line-height:1.25;text-align:right;}
 </style>
 </head>
 <body>
@@ -1497,7 +1526,7 @@ function copySchedule(withLinks){
 }
 /* Money rules a shop sets once. Tax defaults to nothing charged, so a workshop
    that is not registered sees exactly what it saw before. */
-var DEFAULT_MONEY = {currency:"$", taxLabel:"GST", taxRate:0};
+var DEFAULT_MONEY = {currency:"$", taxLabel:"GST", taxRate:0, dialCode:"+65"};
 function listOf(k){
   var v = DB && DB.settings && DB.settings.lists && DB.settings.lists[k];
   return (v && v.length) ? v : DEFAULT_LISTS[k];
@@ -1514,6 +1543,12 @@ function services(){
   return Array.isArray(v) ? v : DEFAULT_SERVICES;
 }
 function service(id){ return services().filter(function(x){ return x.id === id; })[0]; }
+/* The default service list. The demo keeps its sample prices. A workshop someone
+   created gets the names only, with no price or cost: like a part with no price,
+   a service with none is quoted as a line that needs one (modalAddLabor). */
+function defaultServices(own){
+  return DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:own ? 0 : x.price, cost:own ? 0 : x.cost}; });
+}
 // An empty schedule is a real answer too: the shop has chosen to track nothing.
 function schedule(){
   var v = DB && DB.settings && DB.settings.schedule;
@@ -1766,7 +1801,7 @@ function seed(){
   return {v:8, staff:staff, suppliers:suppliers, inventory:inventory, customers:customers, orders:orders,
     purchaseOrders:purchaseOrders, opportunities:opportunities, movements:movements, nextWO:1048, nextPO:202,
     settings:{color:null, appName:DEFAULT_APP_NAME, timings:{},
-      services:DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:x.price, cost:x.cost}; }),
+      services:defaultServices(false),
       schedule:copySchedule(true),
       money:{currency:DEFAULT_MONEY.currency, taxLabel:DEFAULT_MONEY.taxLabel, taxRate:DEFAULT_MONEY.taxRate},
       shop:{address:"12 Kaki Bukit Road 1, #03-14", phone:"6841 2200", regNo:"UEN 200412345K"},
@@ -1913,7 +1948,33 @@ var LOCKOUT_KEY = "nexauto_lockouts" + ENV_SUFFIX;
 var DB = null;
 try { DB = JSON.parse(localStorage.getItem(KEY)); } catch(e){ DB = null; }
 if(!DB || DB.v !== 8) DB = seed();
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e){ toast("Browser storage is full \u2014 remove a part photo or reset the demo data.", true); } }
+/* save() says whether it worked. When the browser is full nothing is written and
+   the page still shows the change, so the user is told; quiet leaves the telling
+   to the caller (Create your workshop, Load the demo), which then stops. */
+function save(quiet){
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); lastSaveOk = true; }
+  catch(e){ lastSaveOk = false; if(!quiet) toast(storageFullMsg(), true); }
+  return lastSaveOk;
+}
+// Whether the last save worked, for a success message after a call that saves
+// on its way (refresh, setRole, enterApp): no "done" over the storage message.
+var lastSaveOk = true;
+// The other copies of the app in this browser share its storage (one site, one quota).
+var COPY_NAMES = {production:"the main copy", uat:"/uat/", dev:"/dev/"};
+function hasPhotos(){
+  return DB.inventory.some(function(p){ return !!p.image; }) ||
+    DB.customers.some(function(c){ return c.vehicles.some(function(v){ return !!v.photo; }); });
+}
+/* what: set when a whole workshop was being written (Create, Load the demo). That
+   replaces what is here, so only the other copies can make room, and nothing in
+   this one is worth removing first. The demo keeps its own words. */
+function storageFullMsg(what){
+  if(!what && isDemo()) return "Browser storage is full \u2014 remove a part photo or reset the demo data.";
+  var others = Object.keys(COPY_NAMES).filter(function(k){ return k !== APP_ENV; }).map(function(k){ return COPY_NAMES[k]; });
+  return "Browser storage is full, so " + (what || "this change was not saved") + "." +
+    (!what && hasPhotos() ? " Remove a part or car photo to make room." : "") +
+    " The other copies of this app in this browser (" + others.join(" and ") + ") share the same space.";
+}
 
 /* ================= session ================= */
 function sessionStore(remember){ return remember ? localStorage : sessionStorage; }
@@ -1968,6 +2029,68 @@ function activeUsers(){ return DB.staff.filter(function(s){ return s.active !== 
 function me(){ return activeUsers().filter(function(s){ return s.id === state.userId; })[0] || activeUsers().filter(function(s){ return s.role === "owner"; })[0]; }
 function cust(id){ return DB.customers.filter(function(c){ return c.id === id; })[0]; }
 function veh(c, vid){ return c ? c.vehicles.filter(function(v){ return v.id === vid; })[0] : null; }
+/* Plates and phone numbers are compared the way people mean them: a plate
+   whatever its case and spacing ("sgp1234a" is "SGP 1234 A"), a phone number by
+   its digits alone ("8101-1001" is "8101 1001"). Both are kept as typed. */
+/* A part with no price or cost yet (a new workshop's basic parts list) shows
+   "No price yet", never a made-up figure or a 0 that reads like "free". */
+function noPrice(p){ return !(Number(p && p.price) > 0); }
+function noCost(p){ return !(Number(p && p.cost) > 0); }
+/* One rule for every profit figure: a part line has no cost when its cost is not
+   above 0 (labour may cost nothing; a part never does). A job with such a line
+   has no profit yet. It is left out of gross profit and margin wherever they are
+   added up, and the figure says how many jobs it left out. Revenue counts them. */
+function noCostLine(i){ return i.type === "part" && !(Number(i.cost) > 0); }
+function costlessLines(o){ return o.items.filter(noCostLine).length; }
+function profitKnown(o){ return !o.items.some(noCostLine); }
+function leftOutNote(n){ return countOf(n, "job") + " left out: a part has no cost yet"; }
+/* While a line still needs a price there is no total and no profit yet. The job
+   panel and the printed quote say it the same way, from one place: what is priced
+   so far, how many items are still to price, never "$0". */
+function linesToPrice(o){ return o.items.filter(function(i){ return i.needsPrice; }).length; }
+// Net figures say so once the workshop charges a tax: "(before GST)".
+function beforeTax(){ return taxRate() ? " (before " + esc(moneyCfg("taxLabel")) + ")" : ""; }
+function toPriceTotalsHTML(o, t, grandCls, mid){
+  return (t.sub ? '<div><span>Priced so far' + beforeTax() + '</span><span>' + money(t.sub) + '</span></div>' : '') + (mid || '') +
+    '<div class="' + grandCls + '"><span>Total</span><span>' + countOf(linesToPrice(o), "item") + ' still to price</span></div>';
+}
+// Why a job's profit cannot be shown yet, or "" when it can.
+function profitGap(o){
+  var p = linesToPrice(o), c = costlessLines(o), why = [];
+  if(p) why.push(countOf(p, "line") + " still to price");
+  if(c) why.push(c + " part line" + (c === 1 ? " has" : "s have") + " no cost");
+  return why.join(", ");
+}
+function plateKey(p){ return String(p == null ? "" : p).replace(/\s+/g, "").toUpperCase(); }
+/* One number however it is typed: digits only, and without the workshop's own
+   country code (Settings \u2192 Money and quotes, +65 unless changed), so
+   "+65 8101 1001", "8101 1001" and "6581011001" are one number. The code comes
+   off a number written with + or 00 in front, or when what is left is still a
+   full local number (LOCAL_DIGITS or more): "6512 3456", a local number that
+   starts with 65, keeps its digits. A leading trunk 0 ("012 345 6789") comes off
+   the same way, so +60 12 345 6789 and 012 345 6789 match where the code is +60. */
+var LOCAL_DIGITS = 8;
+function dialCode(){ return String(moneyCfg("dialCode") || "").replace(/\D/g, ""); }
+function phoneDigits(p){
+  var s = String(p == null ? "" : p).trim(), d = s.replace(/\D/g, ""), cc = dialCode();
+  var intl = s.charAt(0) === "+" || d.slice(0, 2) === "00";
+  if(d.slice(0, 2) === "00") d = d.slice(2);
+  if(cc && d.indexOf(cc) === 0 && (intl || d.length - cc.length >= LOCAL_DIGITS)) return d.slice(cc.length);
+  if(!intl && d.charAt(0) === "0" && d.length - 1 >= LOCAL_DIGITS) return d.slice(1);
+  return d;
+}
+function phoneKey(p){ var d = phoneDigits(p); return d || String(p == null ? "" : p).trim().toLowerCase(); }
+function plateOwner(plate){
+  var k = plateKey(plate), hit = null;
+  if(!k) return null;
+  DB.customers.some(function(c){ return c.vehicles.some(function(v){ if(plateKey(v.plate) === k){ hit = {c:c, v:v}; return true; } return false; }); });
+  return hit;
+}
+function plateTaken(plate){ var h = plateOwner(plate); return h ? "Plate " + h.v.plate + " is already registered to " + h.c.name + "." : null; }
+function phoneOwner(phone){
+  var k = phoneKey(phone);
+  return k ? DB.customers.filter(function(c){ return phoneKey(c.phone) === k; })[0] || null : null;
+}
 function staffName(id){ var s = DB.staff.filter(function(x){ return x.id === id; })[0]; return s ? s.name : "Unassigned"; }
 function part(sku){ return DB.inventory.filter(function(p){ return p.sku === sku; })[0]; }
 function supplier(id){ return DB.suppliers.filter(function(s){ return s.id === id; })[0]; }
@@ -2031,9 +2154,11 @@ function log(o, text){ o.log.push({t:nowISO(), x:text, by:me().id}); }
 
 /* ================= toast ================= */
 var toastTimer;
+function toastMs(msg){ return Math.min(10000, Math.max(2600, String(msg == null ? "" : msg).length * 60)); }
 function toast(msg, err){
   var t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
-  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.className = "toast"; }, 2600);
+  // 2.6 s for a short one; longer ones about 60 ms a character, up to 10 s
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.className = "toast"; }, toastMs(msg));
 }
 
 /* ================= shell ================= */
@@ -2079,7 +2204,9 @@ function refresh(){
   save(); renderView(state.view);
   if(state.panel) renderPanel();
 }
-function setRole(){
+function setRole(){ applyRole(); refresh(); }
+// The signed-in person's role, name and permissions on the page, without saving.
+function applyRole(){
   var u0 = me(); state.userId = u0.id; state.role = u0.role; var role = u0.role;
   var root = document.documentElement, p = perms()[role];
   root.dataset.canCost = p.cost; root.dataset.canPrice = p.price; root.dataset.canRevenue = p.revenue;
@@ -2090,7 +2217,6 @@ function setRole(){
   $("#sideAvatar").textContent = initials(u.name); $("#sideName").textContent = u.name; $("#sideRole").textContent = ROLE_LABEL[role];
   $("#topAvatar").textContent = initials(u.name); $("#userName").textContent = u.name; $("#userRole").textContent = ROLE_LABEL[role];
   $("#pageSub").textContent = u.name + " · " + new Date().toLocaleDateString(undefined, {weekday:"long", day:"numeric", month:"long"});
-  refresh();
 }
 
 /* ================= first run: a workshop that is not the demo ================= */
@@ -2099,17 +2225,23 @@ function blankShop(o){
   setPassword(owner, o.password);
   var sample = seed();   // borrow its catalogue, never its jobs or customers
   return {v:8, staff:[owner],
-    suppliers: o.withCatalogue ? sample.suppliers : [],
+    // the demo's supplier names, but none of its made-up phone numbers
+    suppliers: o.withCatalogue ? sample.suppliers.map(function(sp){ return {id:sp.id, name:sp.name, phone:""}; }) : [],
+    // the demo's part names, categories and reorder levels, but none of its prices:
+    // a part with no price is quoted as a line that needs one (modalAddPart)
     inventory: o.withCatalogue ? sample.inventory.map(function(p){
       return {sku:p.sku, name:p.name, category:p.category, stock:0, reserved:0,
-        reorder:p.reorder, cost:p.cost, price:p.price, supplier:p.supplier, image:""};
+        reorder:p.reorder, cost:0, price:0, supplier:p.supplier, image:""};
     }) : [],
     customers:[], orders:[], purchaseOrders:[], opportunities:[], movements:[],
     nextWO:1001, nextPO:101,
-    settings:{color:null, appName:o.shopName, timings:{},
-      services:o.withCatalogue ? DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:x.price, cost:x.cost}; }) : [],
+    // ownShop: this is a workshop someone created, never the demo, even if one of
+    // the demo's sign-ins happens to work in it (isDemo)
+    settings:{ownShop:true, color:null, appName:o.shopName, timings:{},
+      // the demo's service names, but none of its prices (defaultServices)
+      services:o.withCatalogue ? defaultServices(true) : [],
       schedule:copySchedule(o.withCatalogue),
-      money:{currency:DEFAULT_MONEY.currency, taxLabel:DEFAULT_MONEY.taxLabel, taxRate:DEFAULT_MONEY.taxRate},
+      money:{currency:DEFAULT_MONEY.currency, taxLabel:DEFAULT_MONEY.taxLabel, taxRate:DEFAULT_MONEY.taxRate, dialCode:DEFAULT_MONEY.dialCode},
       shop:{address:"", phone:"", regNo:""},
       lists:Object.keys(DEFAULT_LISTS).reduce(function(m, k){ m[k] = DEFAULT_LISTS[k].slice(); return m; }, {})}};
 }
@@ -2124,8 +2256,75 @@ function clearTestData(){
   DB.nextWO = 1001; DB.nextPO = 101;
   state.carJob = null; state.carVeh = null; state.carZone = null; state.carItem = null; state.panel = null;
 }
+/* The demo's own sign-ins. While one of them still opens this browser's
+   workshop, it is the demo; once none does, nothing talks about a demo: not the
+   sign-in page, not Settings. A workshop someone created carries ownShop and is
+   never the demo, even if its owner chose "alex.tan" and "owner123". */
+var DEMO_LOGINS = [["alex.tan","owner123"],["joanne.lim","manager123"],["priya.nair","advisor123"],["marcus.lee","tech123"]];
+function demoLogins(){
+  return DEMO_LOGINS.filter(function(pair){ var u = userByName(pair[0]); return !!u && u.active !== false && checkPassword(u, pair[1]); });
+}
+function isDemo(){ return !(DB && DB.settings && DB.settings.ownShop) && demoLogins().length > 0; }
+/* What this browser holds, read from storage rather than from memory. Nothing
+   is written until someone signs in or creates a workshop, so a fresh browser
+   holds nothing and needs no extra step. */
+function storedDB(){
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch(e){ s = null; }
+  return s && s.v === 8 ? s : null;
+}
+function savedShop(){ var s = storedDB(); return s ? shopCounts(s) : null; }
+/* Another tab may have changed the workshop since this one read it. Before a
+   sign-in, and whenever another tab saves (the storage listener at init), this
+   tab takes what is stored, so it never saves its old copy over a newer one. */
+function reloadSaved(){
+  var s = storedDB();
+  if(!s) return false;
+  DB = s; applyTheme(DB.settings.color); applyAppName();
+  return true;
+}
+// id: the first account, made with the workshop, tells one workshop from another
+// with the same counts or name.
+function shopCounts(db){
+  var staff = db.staff || [];
+  return {name:(db.settings && db.settings.appName) || DEFAULT_APP_NAME, id:staff[0] ? staff[0].id : "",
+    jobs:(db.orders || []).length, customers:(db.customers || []).length,
+    staff:staff.length, inactive:staff.filter(function(u){ return u.active === false; }).length,
+    parts:(db.inventory || []).length, suppliers:(db.suppliers || []).length,
+    pos:(db.purchaseOrders || []).length, moves:(db.movements || []).length};
+}
+function countOf(n, word){ return n + " " + word + (n === 1 ? "" : "s"); }
+function andList(a){ return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+/* Everything that goes, by name:
+   "306 jobs and 53 customers in this browser will be deleted. Everything else in
+   NEXAUTO goes with them: 5 staff accounts (1 inactive), the parts list (10 parts)
+   and its stock, 3 suppliers, 2 purchase orders, the stock history (354 entries)
+   and all its settings. This cannot be undone." */
+function wipeWarning(s){
+  var lead = [], rest = [];
+  if(s.jobs) lead.push(countOf(s.jobs, "job"));
+  if(s.customers) lead.push(countOf(s.customers, "customer"));
+  rest.push(countOf(s.staff, "staff account") + (s.inactive ? " (" + s.inactive + " inactive)" : ""));
+  if(s.parts) rest.push("the parts list (" + countOf(s.parts, "part") + ") and its stock");
+  if(s.suppliers) rest.push(countOf(s.suppliers, "supplier"));
+  if(s.pos) rest.push(countOf(s.pos, "purchase order"));
+  if(s.moves) rest.push("the stock history (" + s.moves + (s.moves === 1 ? " entry" : " entries") + ")");
+  rest.push("all its settings");
+  return '<div class="wipe-warn" role="alert"><b>' + (lead.length ? andList(lead) : esc(s.name)) + ' in this browser will be deleted.</b> ' +
+    (lead.length ? 'Everything else in ' + esc(s.name) + ' goes with them: ' : 'That is ') + andList(rest) + '. This cannot be undone.</div>';
+}
+function confirmNameField(s){
+  return field('Type <b>' + esc(s.name) + '</b> to confirm', '<input type="text" name="confirmName" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">');
+}
+// The name typed matches whatever its case and spacing.
+function nameConfirmed(typed, s){
+  var n = function(x){ return String(x == null ? "" : x).trim().replace(/\s+/g, " ").toLowerCase(); };
+  return !!n(typed) && n(typed) === n(s.name);
+}
+function nameRefusal(s){ return "Type the current workshop\u2019s name, " + s.name + ", to confirm. Nothing has been deleted."; }
 function modalSetupShop(){
-  var body = field("Workshop name", '<input type="text" name="shop" required maxlength="24" placeholder="Ah Seng Motors">') +
+  var held = savedShop();
+  var body = (held ? wipeWarning(held) : '') + field("Workshop name", '<input type="text" name="shop" required maxlength="24" placeholder="Ah Seng Motors">') +
     '<p class="img-note" style="margin-bottom:16px">Shown on this sign-in page, in the sidebar and in the browser tab.</p>' +
     field("Your name", '<input type="text" name="owner" required placeholder="Ah Seng">') +
     '<div class="field-row">' +
@@ -2133,10 +2332,15 @@ function modalSetupShop(){
       field("Password", '<input type="password" name="password" required placeholder="At least 6 characters">') +
     '</div>' +
     field("Confirm password", '<input type="password" name="confirm" required>') +
-    '<label class="check" style="margin-bottom:12px"><input type="checkbox" name="catalogue" checked> Start with a sample parts list and suppliers</label>' +
-    '<p class="img-note">You get an empty workshop: no jobs, no customers, no history. The sample parts come in at zero stock so you can count your own in. ' +
-    'This replaces whatever is in this browser, including the demo.</p>';
+    '<label class="check" style="margin-bottom:12px"><input type="checkbox" name="catalogue" checked> Start with a basic parts list (names only; you add your prices and count your stock)</label>' +
+    '<p class="img-note"' + (held ? ' style="margin-bottom:16px"' : '') + '>You get an empty workshop: no jobs, no customers, no history. The parts list comes with supplier names, no prices and no stock. The services you charge for start with the demo\u2019s prices: check them in Settings \u2192 Lists before your first quote.</p>' +
+    (held ? confirmNameField(held) : '');
   openModal("Create your workshop", body, "Create workshop", function(fd){
+    // Read again now: another tab may have created or replaced a workshop since
+    // this box opened, and its warning (or its lack of one) would be wrong.
+    var now = savedShop();
+    if(now && (!held || now.id !== held.id)) return "This browser now holds " + now.name + ". Close this box and open it again.";
+    if(held && !nameConfirmed(fd.get("confirmName"), held)) return nameRefusal(held);
     var shop = String(fd.get("shop") || "").trim();
     var ownerName = String(fd.get("owner") || "").trim();
     var username = normUsername(fd.get("username"));
@@ -2146,15 +2350,37 @@ function modalSetupShop(){
     if(!validUsername(username)) return "Username must be 3-24 characters: letters, numbers, dot, dash or underscore.";
     if(pw.length < 6) return "Password must be at least 6 characters.";
     if(pw !== String(fd.get("confirm") || "")) return "The two passwords do not match.";
+    var prev = DB;
     DB = blankShop({shopName:shop, ownerName:ownerName, username:username, password:pw,
       withCatalogue: !!fd.get("catalogue")});
+    // Nothing is written when the browser is full, so nobody is signed in to a
+    // workshop that is not there, and the old one is still here.
+    if(!save(true)){ var full = storageFullMsg("the workshop was not created and nothing was deleted"); DB = prev; return full; }
     try { localStorage.removeItem(LOCKOUT_KEY); } catch(e){}
-    save(); applyTheme(null); applyAppName();
+    applyTheme(null); applyAppName();
     state.userId = DB.staff[0].id;
     writeSession(DB.staff[0].id, false);
     enterApp();
-    toast("Welcome to " + shop + ". Add your staff in Settings.");
+    if(lastSaveOk) toast("Welcome to " + shop + ". Add your staff in Settings.");
   });
+}
+
+/* Loading the demo over a real workshop deletes it, so it asks for the same typed
+   name as Create your workshop. The people signed in belong to the workshop that
+   goes, so it ends at the sign-in page, where the demo accounts are listed. */
+function modalLoadDemo(){
+  var s = shopCounts(DB);
+  openModal("Load the demo", wipeWarning(s) +
+    '<p class="img-note" style="margin-bottom:16px">The demo workshop takes its place, and you are signed out. Sign in again with one of the demo accounts on the sign-in page.</p>' +
+    confirmNameField(s), "Delete and load the demo", function(fd){
+      if(!nameConfirmed(fd.get("confirmName"), s)) return nameRefusal(s);
+      var prev = DB;
+      DB = seed();
+      if(!save(true)){ DB = prev; return storageFullMsg("the demo was not loaded and nothing was deleted"); }
+      applyTheme(null); applyAppName();
+      clearSession(); closePanel(); showLogin("");
+      toast("The demo is loaded. Sign in with a demo account.");
+    });
 }
 
 /* ================= auth ================= */
@@ -2163,13 +2389,17 @@ function loginError(msg){
   e.textContent = msg || "";
   e.classList.toggle("show", !!msg);
 }
+// Only sign-ins that still open the demo are listed. Once a real workshop is
+// here, the card, the demo username hint and the words "Demo only" go; the
+// warning that data stays in this browser stays.
 function renderDemoAccounts(){
-  var box = $("#demoAccounts");
+  var box = $("#demoAccounts"), logins = isDemo() ? demoLogins() : [], foot = $(".login-foot");
+  $("#loginUser").placeholder = logins.length ? DEMO_LOGINS[0][0] : "Your username";
+  if(foot) foot.textContent = (logins.length ? "Demo only. " : "") + "Data is stored in this browser and permissions are enforced in the page, not on a server.";
   if(!box) return;
-  var seeded = [["alex.tan","owner123"],["joanne.lim","manager123"],["priya.nair","advisor123"],["marcus.lee","tech123"]];
-  box.innerHTML = '<h2>Demo accounts</h2>' + seeded.map(function(pair){
+  box.hidden = !logins.length;
+  box.innerHTML = !logins.length ? "" : '<h2>Demo accounts</h2>' + logins.map(function(pair){
     var u = userByName(pair[0]);
-    if(!u || u.active === false) return "";
     return '<button type="button" class="demo-acc" data-action="use-demo" data-u="' + esc(pair[0]) + '" data-p="' + esc(pair[1]) + '">' +
       '<span class="demo-role">' + esc(ROLE_LABEL[u.role]) + '</span>' +
       '<span class="demo-cred">' + esc(pair[0]) + ' / ' + esc(pair[1]) + '</span></button>';
@@ -2196,6 +2426,9 @@ function enterApp(){
 function attemptLogin(username, password, remember){
   var name = normUsername(username);
   if(!name || !password) return "Enter your username and password.";
+  // The accounts checked are the ones stored now, not the ones this tab read
+  // when it opened: another tab may have created a workshop since.
+  reloadSaved();
   var wait = lockStatus(name);
   if(wait) return "Too many failed attempts. Try again in " + wait + "s.";
   var u = userByName(name);
@@ -2231,8 +2464,8 @@ function modalAppName(){
     "Save", function(fd){
       var n = String(fd.get("name") || "").trim();
       if(n.length < 2) return "Give it a name of at least 2 characters.";
-      DB.settings.appName = n; save(); applyAppName(); renderSettings();
-      toast("Renamed to " + n);
+      DB.settings.appName = n; var okN = save(); applyAppName(); renderSettings();
+      if(okN) toast("Renamed to " + n);
     });
 }
 
@@ -2334,6 +2567,14 @@ function customerStats(){
 function topCustomers(n){
   return customerStats().sort(function(a, b){ return b.spend - a.spend; }).slice(0, n || 5);
 }
+/* The Gross profit figure of the dashboard and Reports: profit over margin's own
+   denominator, both over the jobs left in; "Not available yet" when every job
+   paid in the period was left out. With none left out it reads as it always has. */
+function profitKpi(profit, base, kept, out){
+  var none = out && !kept;
+  return '<p class="value num">' + (none ? 'Not available yet' : money(profit)) + '</p>' +
+    '<p class="foot">' + (none ? '' : 'Margin ' + (base ? Math.round(profit/base*100) : 0) + '%' + beforeTax()) + (out ? (none ? '' : ' · ') + leftOutNote(out) : '') + '</p>';
+}
 function lapsedCustomers(n){
   return customerStats().filter(function(c){ return c.visits >= timing("lapsedVisits") && c.sinceDays >= timing("lapsedDays"); })
     .sort(function(a, b){ return b.spend - a.spend; }).slice(0, n || 5);
@@ -2343,7 +2584,11 @@ function lapsedCustomers(n){
 function renderDashboard(){
   var paid = paidToday();
   var revenue = paid.reduce(function(s,o){ return s + totals(o).total; }, 0);
-  var profit = paid.reduce(function(s,o){ return s + totals(o).profit; }, 0);
+  // Profit and margin over the jobs whose every part has a cost (profitKnown).
+  var known = paid.filter(profitKnown), leftOut = paid.length - known.length;
+  // The margin is over net (before tax), as on the analysis tile: the tax was never the shop's.
+  var netKnown = known.reduce(function(s,o){ return s + totals(o).net; }, 0);
+  var profit = known.reduce(function(s,o){ return s + totals(o).profit; }, 0);
   var inShop = DB.orders.filter(function(o){ return STAGES.indexOf(o.stage) > -1 && o.stage !== "completed"; }).length;
   var u = me();
   var mine = DB.orders.filter(function(o){ return o.technicianId === u.id || o.advisorId === u.id; });
@@ -2361,7 +2606,7 @@ function renderDashboard(){
 
   html += '<div class="kpi-grid">' +
     '<div class="kpi hero" data-revenue><p class="label">Revenue today</p><p class="value num">' + money(revenue) + '</p><p class="foot">' + paid.length + ' paid orders</p></div>' +
-    '<div class="kpi" data-revenue><p class="label">Gross profit</p><p class="value num">' + money(profit) + '</p><p class="foot">Margin ' + (revenue ? Math.round(profit/revenue*100) : 0) + '%</p></div>' +
+    '<div class="kpi" data-revenue><p class="label">Gross profit</p>' + profitKpi(profit, netKnown, known.length, leftOut) + '</div>' +
     '<div class="kpi hero" data-personal><p class="label">My open jobs</p><p class="value num">' + mineOpen + '</p><p class="foot">Assigned to you</p></div>' +
     '<div class="kpi" data-personal><p class="label">My completed today</p><p class="value num">' + mineDone + '</p></div>' +
     '<div class="kpi"><p class="label">Vehicles in shop</p><p class="value num">' + inShop + '</p></div>' +
@@ -2444,14 +2689,17 @@ function firstVisits(){
 function dashStats(pool, from, to, first){
   var paid = pool.filter(function(o){ if(o.stage !== "completed" || !isSettled(o)) return false; var t = tms(o.payment.paidAt); return t >= from && t < to; });
   var inn = pool.filter(function(o){ var t = tms(o.createdAt); return t >= from && t < to; });
-  var s = {paid:paid, inn:inn, jobs:paid.length, checked:inn.length, revenue:0, profit:0, net:0, hours:0};
+  var s = {paid:paid, inn:inn, jobs:paid.length, checked:inn.length, revenue:0, profit:0, net:0, hours:0, out:0};
   paid.forEach(function(o){
-    var t = totals(o); s.revenue += t.total; s.profit += t.profit; s.net += t.net;
+    var t = totals(o); s.revenue += t.total;
+    // profit and its margin only over jobs whose every part has a cost
+    if(profitKnown(o)){ s.profit += t.profit; s.net += t.net; } else s.out++;
     s.hours += Math.max(0, tms(o.payment.paidAt) - tms(o.createdAt)) / 3600000;
   });
+  if(s.out && s.out === paid.length) s.profit = null;   // every job left out: not available
   s.turn = paid.length ? s.hours / paid.length : null;
   s.ticket = paid.length ? s.revenue / paid.length : null;
-  s.margin = s.net ? s.profit / s.net : null;
+  s.margin = s.net && s.profit !== null ? s.profit / s.net : null;
   var dec = inn.filter(function(o){ return o.quoteStatus === "approved" || o.quoteStatus === "rejected"; });
   s.decided = dec.length; s.approved = dec.filter(function(o){ return o.quoteStatus === "approved"; }).length;
   s.approval = dec.length ? s.approved / dec.length : null;
@@ -2479,7 +2727,7 @@ function dashSeries(pool, bk){
     if(i > -1) out[i].checked++;
     if(o.stage === "completed" && isSettled(o)){
       var j = slot(tms(o.payment.paidAt));
-      if(j > -1){ var t = totals(o); out[j].jobs++; out[j].revenue += t.total; out[j].profit += t.profit; }
+      if(j > -1){ var t = totals(o); out[j].jobs++; out[j].revenue += t.total; if(profitKnown(o)) out[j].profit += t.profit; }
     }
   });
   return out;
@@ -2582,15 +2830,19 @@ function flowCardHTML(s, R){
   return html + '</div>';
 }
 function mixCardHTML(s, R){
-  var parts = 0, labour = 0, groups = {}, cost = can("cost");
+  var parts = 0, labour = 0, groups = {}, cost = can("cost"), out = 0;
   s.paid.forEach(function(o){
+    // A job with a part that has no cost stays in the money earned, not in the margins.
+    var known = profitKnown(o);
+    if(!known) out++;
     o.items.forEach(function(i){
       if(i.approved === false) return;
       var amt = i.qty * i.price, p = i.type === "part" ? part(i.sku) : null, sv = i.service ? service(i.service) : null;
       if(i.type === "part") parts += amt; else labour += amt;
       var key = i.type === "part" ? "Parts: " + (p && p.category ? p.category : "Other") : (sv ? sv.name : i.name);
-      var g = groups[key] || (groups[key] = {name:key, rev:0, cost:0, n:0});
-      g.rev += amt; g.cost += i.qty * (i.cost || 0); g.n += i.qty;
+      var g = groups[key] || (groups[key] = {name:key, rev:0, cost:0, n:0, krev:0});
+      g.rev += amt; g.n += i.qty;
+      if(known){ g.krev += amt; g.cost += i.qty * (i.cost || 0); }
     });
   });
   var all = parts + labour, top = Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a, b){ return b.rev - a.rev; }).slice(0, 6);
@@ -2600,8 +2852,8 @@ function mixCardHTML(s, R){
   html += '<div class="split" role="img" aria-label="Parts ' + Math.round(pp * 100) + '%, labour ' + (100 - Math.round(pp * 100)) + '%"><i class="a" style="width:' + (pp * 100) + '%"></i><i class="b" style="width:' + ((1 - pp) * 100) + '%"></i></div>' +
     '<div class="split-key"><span><i class="a"></i>Parts <b>' + money(parts) + '</b> ' + Math.round(pp * 100) + '%</span><span><i class="b"></i>Labour <b>' + money(labour) + '</b> ' + (100 - Math.round(pp * 100)) + '%</span></div>' +
     '<div class="h4">Earning the most</div>' +
-    top.map(function(g){ return meterRow(esc(g.name), g.rev / top[0].rev, money(g.rev), (cost && g.rev ? Math.round((g.rev - g.cost) / g.rev * 100) + '% margin · ' : '') + g.n + ' sold'); }).join("") +
-    '<p class="ana-foot">Line prices before any discount on the job.</p>';
+    top.map(function(g){ return meterRow(esc(g.name), g.rev / top[0].rev, money(g.rev), (cost && g.krev ? Math.round((g.krev - g.cost) / g.krev * 100) + '% margin · ' : '') + g.n + ' sold'); }).join("") +
+    '<p class="ana-foot">Line prices before any discount on the job' + (taxRate() ? ' and before ' + esc(moneyCfg("taxLabel")) : '') + '.' + (cost && out ? ' ' + countOf(out, "job") + ' left out of the margins: a part has no cost yet.' : '') + '</p>';
   return html + '</div>';
 }
 function teamCardHTML(s, R){
@@ -2709,7 +2961,11 @@ function analysisHTML(){
   var span = R.label, rev = can("revenue"), tiles = [];
   if(rev){
     tiles.push(statTile({label:"Revenue", value:money(cur.revenue), delta:dashDelta(cur.revenue, P("revenue"), "up", span), spark:line("revenue")}));
-    tiles.push(statTile({label:"Gross profit", value:money(cur.profit), delta:dashDelta(cur.profit, P("profit"), "up", span), foot:"Margin " + pctText(cur.margin), spark:line("profit")}));
+    // Jobs left out in either period make the two profits unlike: no % change is shown.
+    // With every job left out there is no profit line to draw either.
+    tiles.push(statTile({label:"Gross profit", value:cur.profit === null ? "Not available yet" : money(cur.profit),
+      delta:prev && (cur.out || prev.out) ? '<p class="delta flat">Not comparable with the ' + span + ' before, as some jobs were left out</p>' : dashDelta(cur.profit, P("profit"), "up", span),
+      foot:(cur.profit === null ? "" : "Margin " + pctText(cur.margin) + beforeTax() + (cur.out ? " · " : "")) + (cur.out ? leftOutNote(cur.out) : ""), spark:cur.profit === null ? "" : line("profit")}));
   }
   tiles.push(statTile({label:can("all") ? "Jobs finished and paid" : "My jobs finished", value:String(cur.jobs), delta:dashDelta(cur.jobs, P("jobs"), "up", span), spark:line("jobs")}));
   if(rev) tiles.push(statTile({label:"Average job", value:cur.ticket === null ? "—" : money(Math.round(cur.ticket)), delta:dashDelta(cur.ticket, P("ticket"), "up", span)}));
@@ -2942,7 +3198,7 @@ function orderRowHTML(o){
     '<div class="row-main"><p class="title"><span class="plate">' + esc(v ? v.plate : "—") + '</span>' + esc(c ? c.name : "") + '</p>' +
     '<p class="sub"><span class="nw">' + esc(v ? v.model : "") + '</span> · <span class="nw">Tech: <b style="font-weight:600;color:var(--text-primary)">' + esc(staffName(o.technicianId)) + '</b></span>' + flag + '</p>' +
     '<p class="sub" style="color:var(--text-muted);font-size:11.5px">' + o.id + ' · ' + timeLabel(o.createdAt) + '</p></div>' +
-    '<div class="row-end">' + (o.items.length ? '<span class="amt" data-price>' + money(t.total) + '</span>' : '') +
+    '<div class="row-end">' + (o.items.length ? '<span class="amt" data-price>' + (o.items.some(function(i){ return i.needsPrice; }) ? '<span class="no-figure">Needs pricing</span>' : money(t.total)) + '</span>' : '') +
     (o.payment && o.payment.settled === false
       ? '<span class="badge b-amber">Money owed</span>'
       : '<span class="badge ' + STAGE_BADGE[o.stage] + '">' + STAGE_LABEL[o.stage] + '</span>') + '</div></button>';
@@ -3074,16 +3330,22 @@ function orderItems(o){
       (it.needsPrice ? ' <span class="badge b-red">Needs pricing</span>' : '') +
       '<small>' + (it.type === "part" ? "Part · " + esc(it.sku) : "Labor") + ' · Qty ' + it.qty +
       (it.by ? ' · added by ' + esc(staffName(it.by)) : '') +
-      '<span data-cost> · cost ' + money(it.cost * it.qty) + '</span></small></div>' +
+      '<span data-cost> · ' + (noCostLine(it) ? 'no cost yet' : 'cost ' + money(it.cost * it.qty)) + '</span></small></div>' +
       '<div class="r">' + (it.needsPrice && can("price") ? '<button class="btn sm" data-action="price-item" data-item="' + it.id + '">Set price</button>' : '<span data-price>' + money(it.price * it.qty) + '</span>') +
       (mayRemove(it) ? '<button class="icon-btn" data-action="remove-item" data-item="' + it.id + '" aria-label="Remove item">' + icon("trash") + '</button>' : '') + '</div></div>';
   }).join("");
   if(o.items.length){
-    html += '<div class="totals" data-price><div><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' +
-      '<div><span>Discount</span>' + (editable && o.stage === "quotation" ? '<input type="number" min="0" step="1" data-action="discount" value="' + (o.discount||0) + '">' : '<span>' + money(o.discount) + '</span>') + '</div>' +
-      (t.tax ? '<div><span>' + esc(moneyCfg("taxLabel")) + ' ' + taxRate() + '%</span><span>' + money(t.tax) + '</span></div>' : '') +
-      '<div class="grand"><span>Total</span><span>' + money(t.total) + '</span></div>' +
-      '<div data-cost style="color:var(--text-secondary);font-size:12.5px"><span>Cost ' + money(t.cost) + '</span><span>Profit ' + money(t.profit) + ' · ' + t.margin + '%</span></div></div>';
+    var discEdit = editable && o.stage === "quotation", gap = profitGap(o);
+    var disc = '<div><span>Discount</span>' + (discEdit ? '<input type="number" min="0" step="1" data-action="discount" value="' + (o.discount||0) + '">' : '<span>' + money(o.discount) + '</span>') + '</div>';
+    // A line still to price: the totals read like the printed quote (toPriceTotalsHTML).
+    html += '<div class="totals" data-price>' + (linesToPrice(o)
+        ? toPriceTotalsHTML(o, t, "grand", discEdit || o.discount ? disc : "")
+        : '<div><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' + disc +
+          (t.tax ? '<div><span>' + esc(moneyCfg("taxLabel")) + ' ' + taxRate() + '%</span><span>' + money(t.tax) + '</span></div>' : '') +
+          '<div class="grand"><span>Total</span><span>' + money(t.total) + '</span></div>') +
+      (gap
+        ? '<div data-cost style="color:var(--text-secondary);font-size:12.5px"><span>' + (costlessLines(o) ? 'Cost not complete' : 'Cost ' + money(t.cost)) + '</span><span>Profit not available yet: ' + gap + '</span></div></div>'
+        : '<div data-cost style="color:var(--text-secondary);font-size:12.5px"><span>Cost ' + money(t.cost) + '</span><span>Profit ' + money(t.profit) + ' · ' + t.margin + '%</span></div></div>');
   }
   return html;
 }
@@ -3162,10 +3424,16 @@ function quoteDocHTML(o){
     (o.items.length ? o.items.map(function(i){
       return '<tr><td>' + esc(i.name) + (i.type === "part" ? '<span class="qd-sku">' + esc(i.sku) + '</span>' : '') + '</td>' +
         '<td class="num">' + i.qty + '</td>' +
-        (priced ? '<td class="num">' + money(i.price) + '</td><td class="num">' + money(i.price * i.qty) + '</td>' : '') + '</tr>';
+        (priced ? (i.needsPrice ? '<td class="num qd-tbc" colspan="2">Price to follow</td>'
+                                : '<td class="num">' + money(i.price) + '</td><td class="num">' + money(i.price * i.qty) + '</td>') : '') + '</tr>';
     }).join("") : '<tr><td colspan="' + (priced ? 4 : 2) + '" style="text-align:center;color:var(--text-muted)">Nothing listed yet.</td></tr>') +
     '</tbody></table>';
-  if(priced){
+  // A line with no price yet has no amount, so there is no total to print: it says
+  // how many items are still to price, never "$0".
+  if(priced && linesToPrice(o)){
+    html += '<div class="qd-totals">' + toPriceTotalsHTML(o, t, "qd-grand") + '</div>' +
+      '<p class="qd-foot">' + (paperText("quoteTerms") ? esc(paperText("quoteTerms")) + ' ' : '') + 'This quotation is valid for ' + timing("quoteValidDays") + ' days.</p>';
+  } else if(priced){
     html += '<div class="qd-totals"><div><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' +
       (o.discount ? '<div><span>Discount</span><span>− ' + money(o.discount) + '</span></div>' : '') +
       (t.tax ? '<div><span>' + esc(moneyCfg("taxLabel")) + ' ' + taxRate() + '%</span><span>' + money(t.tax) + '</span></div>' : '') +
@@ -3199,6 +3467,9 @@ function doSendQuote(o){
 }
 function doApprove(o){
   if(!can("approve")){ toast("You cannot record the customer's answer", true); return; }
+  // The customer cannot agree to a price nobody has set.
+  var unpriced = o.items.filter(function(i){ return i.needsPrice; });
+  if(unpriced.length){ toast("Put a price on " + unpriced[0].name + " first \u2014 the customer has to see what they are agreeing to", true); state.orderTab = "items"; renderPanel(); return; }
   var err = reserve(o, false);
   if(err){ toast(err, true); return; }
   o.stage = "in-service"; o.stageSince = nowISO(); o.quoteStatus = "approved"; log(o, "Customer approved quotation, parts reserved"); toast("Approved. Parts reserved, job is in service."); refresh();
@@ -3232,7 +3503,7 @@ function renderInventory(){
       (rows.length ? rows.map(function(p){
         var low = avail(p) <= p.reorder;
         return '<tr><td><div style="display:flex;align-items:center;gap:10px">' + partThumb(p) + '<span><b style="font-weight:600">' + esc(p.name) + '</b><br><span style="font-size:12px;color:var(--text-muted)">' + esc(p.sku) + '</span></span></div></td><td>' + esc(p.category) + '</td><td class="num">' + p.stock + '</td><td class="num" style="color:var(--text-secondary)">' + (p.reserved||0) + '</td><td class="num" style="font-weight:700">' + avail(p) + '</td>' +
-          '<td data-cost>' + money(p.cost) + '</td><td data-price>' + money(p.price) + '</td>' +
+          '<td data-cost>' + (noCost(p) ? '<span class="no-figure">No cost yet</span>' : money(p.cost)) + '</td><td data-price>' + (noPrice(p) ? '<span class="no-figure">No price yet</span>' : money(p.price)) + '</td>' +
           '<td><span class="badge ' + (low ? 'b-red' : 'b-green') + '">' + (low ? 'Reorder' : 'In stock') + '</span></td>' +
           '<td data-purchase style="text-align:right"><button class="btn sm" data-action="adjust-stock" data-sku="' + esc(p.sku) + '">Adjust</button></td></tr>';
       }).join("") : '<tr><td colspan="9"><div class="empty" style="border:none">No parts match your search.</div></td></tr>') + '</tbody></table></div>';
@@ -3245,9 +3516,12 @@ function renderInventory(){
     var pos = state.poShowDone ? allPos : allPos.filter(function(x){ return x.status !== "received"; });
     html += '<div class="list">' + (pos.length ? pos.map(function(po){
       var s = supplier(po.supplierId), tot = po.items.reduce(function(a,i){ return a + i.qty*i.cost; }, 0);
+      // Lines for parts with no cost yet are not counted as free.
+      var nc = po.items.filter(function(i){ return !(i.cost > 0); }).length;
+      var amt = nc === po.items.length ? '<span class="no-figure">No cost yet</span>' : money(tot) + (nc ? ' <span class="no-figure">+ ' + nc + ' without cost</span>' : '');
       var lines = po.items.map(function(i){ var p = part(i.sku); return (p ? p.name : i.sku) + " × " + i.qty; }).join(", ");
       return '<div class="row-card"><div class="row-main"><p class="title">' + po.id + ' · ' + esc(s ? s.name : "") + '</p><p class="sub">' + esc(lines) + '</p><p class="sub" style="color:var(--text-muted);font-size:11.5px">' + (po.status === "received" ? "Received " + timeLabel(po.receivedAt) : "Ordered " + timeLabel(po.createdAt)) + '</p></div>' +
-        '<div class="row-end"><span class="amt" data-cost>' + money(tot) + '</span>' + (po.status === "ordered" ? '<button class="btn sm primary" data-action="receive-po" data-id="' + po.id + '" data-purchase>Receive</button>' : '<span class="badge b-green">Received</span>') + '</div></div>';
+        '<div class="row-end"><span class="amt" data-cost>' + amt + '</span>' + (po.status === "ordered" ? '<button class="btn sm primary" data-action="receive-po" data-id="' + po.id + '" data-purchase>Receive</button>' : '<span class="badge b-green">Received</span>') + '</div></div>';
     }).join("") : '<div class="empty">Nothing on order. Everything received is in Stock history.</div>') + '</div>';
     if(done.length) html += '<button class="btn" style="width:100%;margin-top:12px" data-action="po-toggle-done">' +
       (state.poShowDone ? 'Hide ' + done.length + ' received order' + (done.length > 1 ? 's' : '') : 'Show ' + done.length + ' received order' + (done.length > 1 ? 's' : '')) + '</button>';
@@ -3269,7 +3543,7 @@ function renderInventory(){
       '</div>';
     html += '<div class="list">' + DB.suppliers.map(function(s){
       var n = supplierUse(s.id);
-      var inner = '<div class="row-main"><p class="title">' + esc(s.name) + '</p><p class="sub">' + esc(s.phone) + '</p></div>' +
+      var inner = '<div class="row-main"><p class="title">' + esc(s.name) + '</p><p class="sub">' + (s.phone ? esc(s.phone) : 'No phone number yet') + '</p></div>' +
         '<div class="row-end"><span class="badge b-neutral">' + n.parts + ' part' + (n.parts === 1 ? '' : 's') + '</span></div>';
       return editable
         ? '<button class="row-card" data-action="edit-supplier" data-id="' + s.id + '">' + inner + '</button>'
@@ -3282,8 +3556,22 @@ function renderInventory(){
 
 /* ================= customers ================= */
 function renderCustomers(){
-  var q = state.custQuery.toLowerCase();
-  var rows = DB.customers.filter(allowedCustomer).filter(function(c){ return (c.name + " " + c.phone + " " + c.vehicles.map(function(v){ return v.plate + " " + v.model; }).join(" ")).toLowerCase().indexOf(q) > -1; })
+  var q = state.custQuery.toLowerCase(), qt = q.trim();
+  // A search that looks like a phone number also matches by digits, with or
+  // without the country code: "81011001", "8101-1001", "+65 8101 1001". It has to
+  // be mostly digits, and at least SEARCH_DIGITS of them, so "Tan", "+65", "(9",
+  // "1.5" or a model year such as "2020" only match as typed, never by digits.
+  var qDigits = qt.replace(/\D/g, ""), SEARCH_DIGITS = 5;
+  var phoneQ = /^[\d\s()+.\-]+$/.test(qt) && qDigits.length >= SEARCH_DIGITS && qDigits.length * 2 >= qt.replace(/\s/g, "").length;
+  // Typed with + or 00 in front, what follows the code is the start of the number.
+  var qKey = phoneQ ? phoneDigits(qt) : "", qIntl = /^(\+|00)/.test(qt), qPlate = plateKey(qt);
+  var rows = DB.customers.filter(allowedCustomer).filter(function(c){
+    var cd = phoneQ ? phoneDigits(c.phone) : "";
+    return (c.name + " " + c.phone + " " + c.vehicles.map(function(v){ return v.plate + " " + v.model; }).join(" ")).toLowerCase().indexOf(q) > -1 ||
+      (phoneQ && (qIntl ? !!qKey && cd.indexOf(qKey) === 0
+                        : String(c.phone == null ? "" : c.phone).replace(/\D/g, "").indexOf(qDigits) > -1 || (!!qKey && cd.indexOf(qKey) > -1))) ||
+      (!!qPlate && c.vehicles.some(function(v){ return plateKey(v.plate).indexOf(qPlate) > -1; }));
+  })
     .sort(function(a,b){ return a.name.localeCompare(b.name); });
   var html = '<div class="toolbar"><input type="search" id="custSearch" placeholder="Search name, phone or plate" value="' + esc(state.custQuery) + '"><button class="btn primary" data-action="new-customer" data-edit>' + icon("plus") + '<span>Add customer</span></button></div>';
   html += '<div class="list">' + (rows.length ? rows.map(function(c){
@@ -3358,7 +3646,9 @@ function renderReports(){
     var t = totals(o); revenue += t.total; cost += t.cost;
     o.items.forEach(function(i){ if(i.type === "part") partsRev += i.qty*i.price; else laborRev += i.qty*i.price; });
   });
-  var profit = paid.reduce(function(a, o){ return a + totals(o).profit; }, 0);
+  var known = paid.filter(profitKnown), leftOut = paid.length - known.length;
+  var netKnown = known.reduce(function(a, o){ return a + totals(o).net; }, 0);   // margin before tax
+  var profit = known.reduce(function(a, o){ return a + totals(o).profit; }, 0);
   var avg = paid.length ? Math.round(revenue / paid.length) : 0;
   var quoted = DB.orders.filter(function(o){
     var t = new Date(o.createdAt).getTime();
@@ -3385,7 +3675,7 @@ function renderReports(){
 
   var html = chips + '<div data-revenue><div class="kpi-grid">' +
     '<div class="kpi hero"><p class="label">Revenue</p><p class="value num">' + money(revenue) + '</p><p class="foot">' + paid.length + ' paid jobs</p></div>' +
-    '<div class="kpi"><p class="label">Gross profit</p><p class="value num">' + money(profit) + '</p><p class="foot">Margin ' + (revenue ? Math.round(profit/revenue*100) : 0) + '%</p></div>' +
+    '<div class="kpi"><p class="label">Gross profit</p>' + profitKpi(profit, netKnown, known.length, leftOut) + '</div>' +
     '<div class="kpi"><p class="label">Average ticket</p><p class="value num">' + money(avg) + '</p></div>' +
     '<div class="kpi"><p class="label">Quote approval</p><p class="value num">' + convRate + '%</p><p class="foot">' + approved + ' of ' + quoted.length + '</p></div></div>' +
     '<div class="grid-2"><div class="card"><div class="section-head"><h2>Revenue</h2><span class="badge b-neutral">' + range.label + '</span></div><div class="chart-box"><canvas id="chRev"></canvas></div></div>' +
@@ -3515,15 +3805,18 @@ function aiContext(){
       var row = {id:o.id, stage:STAGE_LABEL[o.stage], customer:c ? c.name : "", vehicle:v ? v.plate + " " + v.model : "",
         technician:staffName(o.technicianId), complaint:o.complaint, daysOpen:j.days, daysInStage:j.stageDays,
         status:j.level, holdUp:j.reason, notes:notesOf(o).map(function(r){ return staffName(r.by) + ": " + r.text; })};
-      if(showPrice) row.quoteTotal = t.total;
-      if(showCost) row.partsCost = t.cost;
+      // An incomplete figure is sent as null, with how many lines it is waiting on.
+      var unpriced = o.items.filter(function(i){ return i.needsPrice; }).length, costless = costlessLines(o);
+      if(showPrice){ row.quoteTotal = unpriced ? null : t.total; if(unpriced) row.linesStillToPrice = unpriced; }
+      if(showCost){ row.partsCost = costless ? null : t.cost; if(costless) row.partLinesWithoutCost = costless; }
       return row;
     }),
     inventory: DB.inventory.map(function(p){
       var row = {sku:p.sku, name:p.name, category:p.category, onHand:p.stock, reserved:p.reserved || 0,
         available:avail(p), reorderPoint:p.reorder, usedPerMonth:Math.round(usagePerDay(p.sku) * 30)};
-      if(showPrice) row.sellPrice = p.price;
-      if(showCost) row.unitCost = p.cost;
+      // null, not 0: a part with no price yet is not free
+      if(showPrice) row.sellPrice = noPrice(p) ? null : p.price;
+      if(showCost) row.unitCost = noCost(p) ? null : p.cost;
       return row;
     }),
     reorderSuggestions: reorderPlan().map(function(r){ return {sku:r.part.sku, suggestedQty:r.qty, reason:r.why, daysOfCover:r.cover}; })
@@ -4116,11 +4409,11 @@ function carDetailHTML(rd, zid){
       return '<div class="line car-part"><div class="l">' + partThumb(p) + '<span class="car-part-nm">' + esc(p.name) +
         '<small>' + esc(p.sku) + ' · ' + p.stock + ' on hand' + (p.reserved ? ', ' + p.reserved + ' held for jobs' : '') + '</small></span></div>' +
         '<div class="r"><span class="badge ' + (low ? 'b-red' : 'b-green') + '">' + avail(p) + ' available</span>' +
-        '<span class="amt" data-price>' + money(p.price) + '</span>' +
+        '<span class="amt" data-price>' + (noPrice(p) ? '<span class="no-figure">No price yet</span>' : money(p.price)) + '</span>' +
         '<button class="btn sm" data-action="adjust-stock" data-sku="' + esc(p.sku) + '" data-purchase>Adjust</button></div></div>';
     }).join("") : '<div class="empty">No parts are filed under ' + esc(label.toLowerCase()) + '.</div>';
     if(svc.length) body += '<div class="h4">Work you charge for here</div>' + svc.map(function(r){
-      return '<div class="line"><div class="l">' + esc(r.sv.name) + '</div><div class="r"><span class="amt" data-price>' + money(r.sv.price) + '</span></div></div>';
+      return '<div class="line"><div class="l">' + esc(r.sv.name) + '</div><div class="r"><span class="amt" data-price>' + (noPrice(r.sv) ? '<span class="no-figure">No price yet</span>' : money(r.sv.price)) + '</span></div></div>';
     }).join("");
     body += '<p class="car-why">A part is filed by its name, then its category.' + (can("purchase") ? ' To move one, open <b>Adjust</b> and set where on the car it fits.' : '') + '</p>';
     return '<div class="card car-detail">' + head + body + '</div>';
@@ -5281,16 +5574,19 @@ function renderSettings(){
   /* Money rules, which a manager is trusted with because they are day-to-day
      trading decisions rather than who-can-do-what. */
   general += '<div class="card" data-config><div class="section-head"><h2>Money and quotes</h2><button class="btn sm" data-action="money-rules">' + icon("pencil") + 'Edit</button></div>' +
-    '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">How money is shown and what an advisor may give away without asking.</p>' +
+    '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">How money is shown, what an advisor may give away without asking, and the country code phone numbers are matched with.</p>' +
     '<div class="line"><div class="l">Currency</div><div class="r">' + esc(money$()) + '</div></div>' +
+    '<div class="line"><div class="l">Country code for phone numbers</div><div class="r">' + esc(moneyCfg("dialCode")) + '</div></div>' +
     '<div class="line"><div class="l">' + esc(moneyCfg("taxLabel")) + '</div><div class="r">' + (taxRate() ? taxRate() + '% on every quote' : '<span style="color:var(--text-muted)">Not charged</span>') + '</div></div>' +
     '<div class="line"><div class="l">Discount an advisor may give</div><div class="r">' + timing("discountCap") + '% without a manager</div></div>' +
     '<div class="line"><div class="l">A quote stays valid for</div><div class="r">' + timing("quoteValidDays") + ' days</div></div></div>';
-  general += '<div class="card" data-staff><div class="section-head"><h2>Demo and test data</h2></div>' +
+  // The demo keeps its words; a real workshop's card does not talk about a demo or tests.
+  var demo = isDemo(), clearLabel = demo ? "Clear test data" : "Clear jobs and customers";
+  general += '<div class="card" data-staff><div class="section-head"><h2>' + (demo ? "Demo and test data" : "Workshop data") + '</h2></div>' +
     '<p class="sub" style="color:var(--text-secondary);margin:0 0 12px;font-size:13px">Saved in this browser' + (ENV_LABEL ? ', in the ' + ENV_LABEL + ' copy only' : '') + '. ' +
-    '<b>Clear test data</b> empties the jobs, customers, cars, follow-ups, purchase orders and stock history, and starts the numbering again; your staff, settings, prices, service schedule, parts list and suppliers stay, with stock at zero. ' +
-    '<b>Reset demo data</b> brings back the sample workshop.</p>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn danger" data-action="clear-data">Clear test data</button><button class="btn" data-action="reset">Reset demo data</button></div></div>';
+    '<b>' + clearLabel + '</b> empties the jobs, customers, cars, follow-ups, purchase orders and stock history, and starts the numbering again; your staff, settings, prices, service schedule, parts list and suppliers stay, with stock at zero. ' +
+    (demo ? '<b>Reset demo data</b> brings back the sample workshop.' : '<b>Load the demo</b> deletes this workshop and puts the demo workshop in its place, once you type the workshop\u2019s name.') + '</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn danger" data-action="clear-data">' + clearLabel + '</button><button class="btn" data-action="reset">' + (demo ? "Reset demo data" : "Load the demo") + '</button></div></div>';
   users += timingCardsHTML("staff");
   html += tab === "general" ? general
     : tab === "users" ? users
@@ -5318,8 +5614,8 @@ function serviceCardHTML(){
   var list = services();
   var rows = list.map(function(sv){
     return '<div class="line"><div class="l"><span>' + esc(sv.name) + '</span></div>' +
-      '<div class="r"><span data-price>' + money(sv.price) + '</span>' +
-      '<span class="badge b-neutral" data-cost>cost ' + money(sv.cost || 0) + '</span>' +
+      '<div class="r">' + (noPrice(sv) ? '<span data-price class="no-figure">No price yet</span>'
+                               : '<span data-price>' + money(sv.price) + '</span><span class="badge b-neutral" data-cost>cost ' + money(sv.cost || 0) + '</span>') +
       '<button class="btn sm" data-action="service-edit" data-id="' + sv.id + '">Edit</button>' +
       '<button class="icon-btn" data-action="service-remove" data-id="' + sv.id + '" aria-label="Remove">' + icon("trash") + '</button></div></div>';
   }).join("");
@@ -5367,7 +5663,7 @@ function modalAreaWords(zid){
       .filter(function(w){ if(!w || seen[w] || w.length > 40) return false; seen[w] = 1; return true; });
     var next = areaWords().filter(function(e){ return carZone(e[0]); }).map(function(e){ return [e[0], e[0] === zid ? words : (e[1] || []).slice()]; });
     if(!next.some(function(e){ return e[0] === zid; })) next.push([zid, words]);
-    DB.settings.areaWords = next; save(); renderSettings(); toast(z.label + " updated");
+    DB.settings.areaWords = next; var ok = save(); renderSettings(); if(ok) toast(z.label + " updated");
   });
 }
 function modalScheduleItem(it){
@@ -5401,7 +5697,7 @@ function modalScheduleItem(it){
     var next = {id:it ? it.id : uid("sc"), name:name, zone:wz, part:wp ? wp.id : "", km:Math.round(km), months:Math.round(months), check:fd.get("check") === "1",
       parts:fd.getAll("part"), services:fd.getAll("svc").concat((cur.services || []).filter(function(id){ return known.indexOf(id) < 0; }))};
     setSchedule(it ? schedule().map(function(x){ return x.id === it.id ? next : x; }) : schedule().concat([next]));
-    toast(it ? "Schedule updated" : name + " added to the schedule");
+    if(lastSaveOk) toast(it ? "Schedule updated" : name + " added to the schedule");
   });
 }
 function setServices(list){ DB.settings.services = list; save(); renderSettings(); }
@@ -5412,7 +5708,7 @@ function serviceDupe(name, exceptId){
 function serviceFields(sv){
   sv = sv || {};
   return field("Service", '<input type="text" name="name" required value="' + esc(sv.name || "") + '" placeholder="Wheel alignment">') +
-    '<div class="field-row">' + field("Price to customer", '<input type="number" name="price" min="0" step="1" required value="' + (sv.price === undefined ? "" : sv.price) + '" placeholder="80">') +
+    '<div class="field-row">' + field("Price to customer", '<input type="number" name="price" min="0" step="1" required value="' + (noPrice(sv) ? "" : sv.price) + '" placeholder="80">') +
     field("Internal cost", '<input type="number" name="cost" min="0" step="1" value="' + (sv.cost || 0) + '">') + '</div>' +
     '<p class="sub" style="font-size:12.5px;color:var(--text-secondary);margin:0 0 12px">Cost is what the work costs you before profit. Leave it at zero if you do not track it \u2014 the margin on Reports will just read high.</p>';
 }
@@ -5450,6 +5746,8 @@ function modalMoneyRules(){
   var body = '<div class="field-row">' +
       field("Currency symbol", '<input type="text" name="currency" maxlength="4" required value="' + esc(money$()) + '">') +
       field("Tax name", '<input type="text" name="taxLabel" maxlength="12" value="' + esc(moneyCfg("taxLabel")) + '" placeholder="GST">') + '</div>' +
+    field("Country code for phone numbers", '<input type="text" name="dialCode" maxlength="6" inputmode="tel" required value="' + esc(moneyCfg("dialCode")) + '" placeholder="+65">') +
+    '<p class="sub" style="font-size:12.5px;color:var(--text-secondary);margin:0 0 12px">A phone number typed with or without it is the same customer: ' + esc(moneyCfg("dialCode")) + ' 8101 1001 and 8101 1001.</p>' +
     field("Tax rate %", '<input type="number" name="taxRate" min="0" max="100" step="0.1" value="' + taxRate() + '">') +
     '<p class="sub" style="font-size:12.5px;color:var(--text-secondary);margin:0 0 12px">Zero means no tax line at all. Anything above zero is added on top of the quote total and shown separately to the customer.</p>' +
     '<div class="field-row">' +
@@ -5458,13 +5756,15 @@ function modalMoneyRules(){
   openModal("Money and quotes", body, "Save", function(fd){
     var cur = String(fd.get("currency") || "").trim();
     if(!cur) return "Give a currency symbol.";
+    var dial = String(fd.get("dialCode") || "").replace(/[\s+]/g, "");
+    if(!/^[1-9]\d{0,3}$/.test(dial)) return "The country code is 1 to 4 digits, not starting with 0, such as +65.";
     var rate = Number(fd.get("taxRate"));
     if(isNaN(rate) || rate < 0 || rate > 100) return "Tax rate must be between 0 and 100.";
     var cap = Number(fd.get("discountCap"));
     if(isNaN(cap) || cap < 0 || cap > 100) return "Discount cap must be between 0 and 100.";
     var days = Number(fd.get("quoteValidDays"));
     if(isNaN(days) || days < 1) return "A quote must stay valid for at least a day.";
-    DB.settings.money = {currency:cur, taxLabel:String(fd.get("taxLabel") || "").trim() || "Tax", taxRate:rate};
+    DB.settings.money = {currency:cur, taxLabel:String(fd.get("taxLabel") || "").trim() || "Tax", taxRate:rate, dialCode:"+" + dial};
     DB.settings.timings = DB.settings.timings || {};
     DB.settings.timings.discountCap = cap;
     DB.settings.timings.quoteValidDays = days;
@@ -5478,7 +5778,7 @@ function modalAddService(){
     if(isNaN(price) || price < 0) return "Enter a valid price.";
     var list = services().slice();
     list.push({id:uid("sv"), name:name, price:price, cost:Number(fd.get("cost")) || 0});
-    setServices(list); toast("Service added");
+    setServices(list); if(lastSaveOk) toast("Service added");
   });
 }
 function modalEditService(sv){
@@ -5496,7 +5796,7 @@ function modalEditService(sv){
       if(serviceDupe(name, sv.id)) return "You already have a service with that name.";
       if(isNaN(price) || price < 0) return "Enter a valid price.";
       sv.name = name; sv.price = price; sv.cost = Number(fd.get("cost")) || 0;
-      setServices(services()); toast("Service updated");
+      setServices(services()); if(lastSaveOk) toast("Service updated");
     });
 }
 /* Quoted lines copy the name and price at the time, so removing a service never
@@ -5504,7 +5804,7 @@ function modalEditService(sv){
 function removeService(sv){
   if(!sv) return;
   setServices(services().filter(function(x){ return x.id !== sv.id; }));
-  closeModal(); toast(sv.name + " removed. Jobs already quoted keep it.");
+  closeModal(); if(lastSaveOk) toast(sv.name + " removed. Jobs already quoted keep it.");
 }
 function listCardHTML(def){
   var list = listOf(def.key);
@@ -5533,7 +5833,7 @@ function modalListItem(k, idx){
       var list = listOf(k).slice();
       if(editing) list[idx] = name; else list.push(name);
       setList(k, list);
-      toast(editing ? "Renamed" : "Added");
+      if(lastSaveOk) toast(editing ? "Renamed" : "Added");
     });
 }
 
@@ -5595,7 +5895,7 @@ function modalTimings(gi){
     }
     DB.settings.timings = DB.settings.timings || {};
     Object.keys(next).forEach(function(k){ DB.settings.timings[k] = next[k]; });
-    save(); renderSettings(); toast(g.title + " updated");
+    var ok = save(); renderSettings(); if(ok) toast(g.title + " updated");
   });
 }
 
@@ -5641,14 +5941,12 @@ function modalNewOrder(pre){
     var mileage = Number(fd.get("mileage"));
     if(isNaN(mileage) || mileage < 0) return "Enter a valid mileage.";
     if(newCust){
-      var ph = fd.get("cphone").trim();
-      var dupC = DB.customers.filter(function(x){ return x.phone === ph; })[0];
+      var dupC = phoneOwner(fd.get("cphone"));
       if(dupC) return "This phone number belongs to " + dupC.name + ". Pick them from the customer list instead.";
     }
     if(newVeh){
-      var pl = fd.get("plate").trim().toUpperCase();
-      var owner = DB.customers.filter(function(x){ return x.vehicles.some(function(y){ return y.plate === pl; }); })[0];
-      if(owner) return "Plate " + pl + " is already registered to " + owner.name + ".";
+      var taken = plateTaken(fd.get("plate"));
+      if(taken) return taken;
     } else {
       var openJob = DB.orders.filter(function(x){ return x.vehicleId === vid && ["completed","declined"].indexOf(x.stage) < 0; })[0];
       if(openJob) return "This vehicle already has an open job (" + openJob.id + "). Finish or close it first.";
@@ -5664,8 +5962,8 @@ function modalNewOrder(pre){
     log(o, "Checked in by " + me().name);
     DB.orders.push(o);
     if(pre.oppId){ var op = DB.opportunities.filter(function(x){ return x.id === pre.oppId; })[0]; if(op) op.status = "done"; }
-    save(); state.orderFilter = "open"; state.orderLimit = ORDER_PAGE; goto("orders"); openPanel({type:"order", id:o.id});
-    toast(v.plate + " checked in as " + o.id);
+    var okI = save(); state.orderFilter = "open"; state.orderLimit = ORDER_PAGE; goto("orders"); openPanel({type:"order", id:o.id});
+    if(okI) toast(v.plate + " checked in as " + o.id);
   }, function(form){
     var cs = form.querySelector("#mCust"), vs = form.querySelector("#mVeh");
     function toggle(box, on){ var b = form.querySelector(box); b.style.display = on ? "block" : "none"; Array.prototype.forEach.call(b.querySelectorAll("input"), function(i){ i.disabled = !on; }); }
@@ -5707,16 +6005,17 @@ function modalNewCustomer(){
     field("Membership tier", '<select name="tier">' + listOf("tiers").map(function(t){ return opt(t,t); }).join("") + '</select>') +
     '<div class="group-box"><div class="field-row">' + field("Plate number", '<input type="text" name="plate" required placeholder="SGP 1234 A">') + field("Make and model", '<input type="text" name="model" required placeholder="Honda Jazz 2020">') + '</div></div>';
   openModal("Add customer", body, "Add customer", function(fd){
-    var phone = fd.get("phone").trim();
-    if(DB.customers.some(function(c){ return c.phone === phone; })) return "A customer with this phone number already exists.";
+    var phone = fd.get("phone").trim(), dupC = phoneOwner(phone), taken = plateTaken(fd.get("plate"));
+    if(dupC) return "This phone number belongs to " + dupC.name + ". Open their record to add a car.";
+    if(taken) return taken;
     var c = {id:uid("c"), name:fd.get("name").trim(), phone:phone, tier:fd.get("tier"), vehicles:[{id:uid("v"), plate:fd.get("plate").trim().toUpperCase(), model:fd.get("model").trim()}]};
-    DB.customers.push(c); save(); goto("customers"); openPanel({type:"customer", id:c.id}); toast(c.name + " added");
+    DB.customers.push(c); var ok = save(); goto("customers"); openPanel({type:"customer", id:c.id}); if(ok) toast(c.name + " added");
   });
 }
 function modalAddVehicle(c){
   openModal("Add vehicle for " + c.name, '<div class="field-row">' + field("Plate number", '<input type="text" name="plate" required placeholder="SGP 1234 A">') + field("Make and model", '<input type="text" name="model" required placeholder="Toyota Camry 2022">') + '</div>', "Add vehicle", function(fd){
-    var plate = fd.get("plate").trim().toUpperCase();
-    if(DB.customers.some(function(x){ return x.vehicles.some(function(v){ return v.plate === plate; }); })) return "This plate is already registered.";
+    var plate = fd.get("plate").trim().toUpperCase(), taken = plateTaken(plate);
+    if(taken) return taken;
     c.vehicles.push({id:uid("v"), plate:plate, model:fd.get("model").trim()}); toast("Vehicle added"); refresh();
   });
 }
@@ -5724,16 +6023,36 @@ function modalAddVehicle(c){
 /* --- order items --- */
 function modalAddPart(o, pick){
   var parts = DB.inventory.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
-  var body = field("Part", '<select name="sku" required>' + parts.map(function(p){ return opt(p.sku, p.name + " · " + avail(p) + " available" + (can("price") ? " · " + money(p.price) : ""), p.sku === pick); }).join("") + '</select>') +
+  if(!parts.length){ toast("The parts list is empty. Add the part in Inventory first.", true); return; }
+  var body = field("Part", '<select name="sku" required>' + parts.map(function(p){ return opt(p.sku, p.name + " · " + avail(p) + " available" + (can("price") ? " · " + (noPrice(p) ? "no price yet" : money(p.price)) : ""), p.sku === pick); }).join("") + '</select>') +
     field("Quantity", '<input type="number" name="qty" min="1" step="1" value="1" required>');
   openModal("Add part", body, "Add to quote", function(fd){
     var p = part(fd.get("sku")), qty = parseInt(fd.get("qty"), 10);
     if(!qty || qty < 1) return "Quantity must be at least 1.";
     var ex = o.items.filter(function(i){ return i.sku === p.sku; })[0];
-    if(ex && !ex.approved) ex.qty += qty; else o.items.push({id:uid("i"), type:"part", sku:p.sku, name:p.name, qty:qty, price:p.price, cost:p.cost, approved:false, by:me().id});
+    // A part with no price yet goes in as a line that needs one, like work a
+    // technician describes: the quote cannot go out, nor the customer pay, until
+    // someone who sees prices sets it (modalPriceItem).
+    var needs = noPrice(p);
+    if(ex && !ex.approved) ex.qty += qty;
+    else {
+      var line = {id:uid("i"), type:"part", sku:p.sku, name:p.name, qty:qty, price:needs ? 0 : p.price, cost:noCost(p) ? 0 : p.cost, approved:false, by:me().id};
+      if(needs) line.needsPrice = true;
+      o.items.push(line);
+    }
     if(o.quoteStatus === "sent"){ o.quoteStatus = "draft"; }
-    log(o, "Added " + p.name + " × " + qty);
-    if(qty > avail(p)) toast("Only " + avail(p) + " available. Order more before approval.", true); else toast((o.stage === "in-service" || o.stage === "awaiting-payment") ? "Added as extra work. Needs approval." : "Part added");
+    log(o, "Added " + p.name + " × " + qty + (needs && !(ex && !ex.approved) ? " (needs pricing)" : ""));
+    var short = qty > avail(p) ? "Only " + avail(p) + " available. Order more before approval." : "";
+    var merged = !!(ex && !ex.approved), lineNeeds = merged ? !!ex.needsPrice : needs;
+    var extra = o.stage === "in-service" || o.stage === "awaiting-payment";
+    var when = extra ? " before the customer can approve it." : " before the quote goes out.";
+    // A price but no cost: the job is quoted as usual, and its profit waits for the cost.
+    var costNote = !needs && noCost(p) && can("cost") ? " This part has no cost yet, so the job\u2019s profit will not show until it has one." : "";
+    var said = lineNeeds ? (merged ? "Added " + qty + " more. It still needs a price" + when
+                                   : (extra ? "Added as extra work. It has no price yet, so it needs one" : "Added. It has no price yet, so it needs one") + when)
+             : costNote ? (extra ? "Added as extra work. Needs approval." : "Part added.") + costNote : "";
+    if(said) toast(said + (short ? " " + short : ""), !!short);
+    else if(short) toast(short, true); else toast(extra ? "Added as extra work. Needs approval." : "Part added");
     refresh();
   });
 }
@@ -5745,7 +6064,7 @@ function modalAddPart(o, pick){
 function modalAddLabor(o, prefill, findingIdx, pick){
   var priced = can("price"), list = services(), picked = !!pick && list.some(function(sv){ return sv.id === pick; });
   var opts = list.map(function(sv){
-    return opt(sv.id, sv.name + (priced ? " \u00b7 " + money(sv.price) : ""), sv.id === pick);
+    return opt(sv.id, sv.name + (priced ? " \u00b7 " + (noPrice(sv) ? "no price yet" : money(sv.price)) : ""), sv.id === pick);
   }).join("");
   var custom = opt("__custom", list.length ? "Something else\u2026" : "Describe the work\u2026", (!list.length || !!prefill) && !picked);
   var body = field("Work", '<select name="service">' + opts + custom + '</select>') +
@@ -5760,7 +6079,8 @@ function modalAddLabor(o, prefill, findingIdx, pick){
     var name = sv ? sv.name : String(fd.get("name") || "").trim();
     if(!name) return "Pick the work, or describe it.";
     var price, cost, needs;
-    if(sv){ price = sv.price; cost = sv.cost || 0; needs = false; }
+    // A service with no price yet is quoted like a part with none: a line that needs one.
+    if(sv){ needs = noPrice(sv); price = needs ? 0 : sv.price; cost = sv.cost || 0; }
     else if(priced){
       price = Number(fd.get("price"));
       if(isNaN(price) || price < 0) return "Enter a valid price.";
@@ -5773,7 +6093,10 @@ function modalAddLabor(o, prefill, findingIdx, pick){
     o.items.push(line);
     if(o.quoteStatus === "sent"){ o.quoteStatus = "draft"; }
     log(o, "Added " + name + (needs ? " (needs pricing)" : ""));
-    toast(needs ? "Added for the advisor to price" : "Labor added"); refresh();
+    var extra = o.stage === "in-service" || o.stage === "awaiting-payment";
+    toast(!needs ? "Labor added" : !sv ? "Added for the advisor to price"
+      : (extra ? "Added as extra work. It has no price yet, so it needs one before the customer can approve it."
+               : "Added. It has no price yet, so it needs one before the quote goes out.")); refresh();
   }, function(form){
     var sel = form.querySelector('[name=service]'), box = form.querySelector("#svCustom");
     if(!sel || !box) return;
@@ -5781,9 +6104,13 @@ function modalAddLabor(o, prefill, findingIdx, pick){
   });
 }
 function modalPriceItem(o, it){
+  // A part's cost comes from the parts list when it has one. When it has none,
+  // the person pricing is told what a cost left at 0 does to the reports.
+  var p = it.type === "part" ? part(it.sku) : null, cost = p && !noCost(p) ? p.cost : (it.cost || 0);
   var body = '<p style="margin:0 0 12px;font-weight:600">' + esc(it.name) + '</p>' +
     '<p class="sub" style="font-size:12.5px;color:var(--text-secondary);margin:0 0 12px">Added by ' + esc(staffName(it.by)) + '.</p>' +
-    '<div class="field-row">' + field("Price to customer", '<input type="number" name="price" min="0" step="1" required placeholder="80">') + '<div data-cost>' + field("Internal cost", '<input type="number" name="cost" min="0" step="1" value="0">') + '</div></div>';
+    '<div class="field-row">' + field("Price to customer", '<input type="number" name="price" min="0" step="1" required placeholder="80">') + '<div data-cost>' + field("Internal cost", '<input type="number" name="cost" min="0" step="1" value="' + cost + '">') + '</div></div>' +
+    (p && noCost(p) ? '<p class="sub" data-cost style="font-size:12.5px;color:var(--text-secondary);margin:0 0 12px">This part has no cost in the parts list yet. Left at 0, this job\u2019s profit will not show, and reports leave the job out of profit and margin.</p>' : '');
   openModal("Set price", body, "Save price", function(fd){
     var price = Number(fd.get("price"));
     if(isNaN(price) || price <= 0) return "Enter a price above zero.";
@@ -5893,8 +6220,8 @@ function modalEditOrder(o){
     var handedOff = tech !== o.technicianId && mine && tech !== me().id;
     o.technicianId = tech; o.mileage = km; o.complaint = comp;
     log(o, changes.join(", ").charAt(0).toUpperCase() + changes.join(", ").slice(1) + " by " + me().name);
-    save();
-    if(handedOff){ toast(o.id + " is now with " + staffName(tech)); closePanel(); goto("orders"); return; }
+    var ok = save();
+    if(handedOff){ if(ok) toast(o.id + " is now with " + staffName(tech)); closePanel(); goto("orders"); return; }
     toast("Job details updated"); refresh();
   });
 }
@@ -5917,13 +6244,13 @@ function modalNewPart(){
     var np = {sku:sku, name:fd.get("name").trim(), category:fd.get("category"), stock:parseInt(fd.get("stock"),10)||0, reorder:parseInt(fd.get("reorder"),10)||0, cost:Number(fd.get("cost"))||0, price:Number(fd.get("price"))||0, supplier:fd.get("supplier"), image:fd.get("image") || ""};
     if(fd.get("zone")) np.zone = fd.get("zone");
     DB.inventory.push(np);
-    toast("Part added"); refresh();
+    toast("Part added" + (!noPrice(np) && noCost(np) && can("cost") ? ". It has a price but no cost, so profit on jobs with it will not show until it has one." : "")); refresh();
   }, wireImagePicker);
 }
 function modalAdjust(p){
   var body = '<p style="margin:0 0 12px;font-weight:600">' + esc(p.name) + ' <span style="color:var(--text-muted);font-weight:400">· ' + p.stock + ' in stock now</span></p>' +
     '<div class="field-row">' + field("New stock count", '<input type="number" name="stock" min="0" step="1" value="' + p.stock + '" required>') + field("Reorder at", '<input type="number" name="reorder" min="0" step="1" value="' + p.reorder + '" required>') + '</div>' +
-    '<div class="field-row"><div data-cost>' + field("Cost price", '<input type="number" name="cost" min="0" step="1" value="' + p.cost + '">') + '</div>' + field("Selling price", '<input type="number" name="price" min="0" step="1" value="' + p.price + '"' + (can("cost") ? '' : ' disabled title="Only owners and managers can change prices"') + '>') + '</div>' +
+    '<div class="field-row"><div data-cost>' + field("Cost price", '<input type="number" name="cost" min="0" step="1" value="' + (noCost(p) ? '' : p.cost) + '" placeholder="No cost yet">') + '</div>' + field("Selling price", '<input type="number" name="price" min="0" step="1" value="' + (noPrice(p) ? '' : p.price) + '" placeholder="No price yet"' + (can("cost") ? '' : ' disabled title="Only owners and managers can change prices"') + '>') + '</div>' +
     field("Reason", '<select name="reason">' + listOf("adjustReasons").map(function(r){ return opt(r,r); }).join("") + '</select>') +
     zoneField(p.zone || "") + imageField(p.image || "");
   openModal("Adjust stock", body, "Save changes", function(fd){
@@ -5934,13 +6261,15 @@ function modalAdjust(p){
     if(can("cost")){ p.cost = Number(fd.get("cost")) || 0; p.price = Number(fd.get("price")) || 0; }
     p.image = fd.get("image") || "";
     if(fd.get("zone")) p.zone = fd.get("zone"); else delete p.zone;
-    toast("Stock updated"); refresh();
+    toast("Stock updated" + (!noPrice(p) && noCost(p) && can("cost") ? ". This part has a price but no cost, so profit on jobs with it will not show until it has one." : "")); refresh();
   }, wireImagePicker);
 }
 function poLine(sku, qty){
   return '<div class="po-line"><select name="part">' + DB.inventory.map(function(p){ return opt(p.sku, p.name + " (" + avail(p) + " avail.)", p.sku === sku); }).join("") + '</select><input type="number" name="qty" min="1" step="1" value="' + (qty||1) + '" aria-label="Quantity"><button type="button" class="icon-btn" data-action="po-remove-line" aria-label="Remove line">' + icon("trash") + '</button></div>';
 }
 function modalNewPO(mode){
+  if(!DB.inventory.length){ toast("The parts list is empty. Add a part first.", true); return; }
+  if(!DB.suppliers.length){ toast("Add a supplier first, under Inventory \u2192 Suppliers.", true); return; }
   var seedLines = mode === "suggest" ? reorderPlan().map(function(r){ return {sku:r.part.sku, qty:r.qty, supplier:r.part.supplier}; })
     : mode === "low" ? lowStock().map(function(p){ return {sku:p.sku, qty:Math.max(p.reorder * 2 - avail(p), 1), supplier:p.supplier}; })
     : [];
@@ -5953,7 +6282,7 @@ function modalNewPO(mode){
     skus.forEach(function(s, i){ var q = parseInt(qtys[i],10); if(q > 0){ var ex = items.filter(function(x){ return x.sku === s; })[0]; if(ex) ex.qty += q; else items.push({sku:s, qty:q, cost:part(s).cost}); } });
     if(!items.length) return "Add at least one part with a quantity.";
     var po = {id:nextNumber("po"), supplierId:fd.get("supplier"), status:"ordered", createdAt:nowISO(), items:items};
-    DB.purchaseOrders.push(po); state.invTab = "po"; save(); goto("inventory"); toast(po.id + " placed with " + supplier(po.supplierId).name);
+    DB.purchaseOrders.push(po); state.invTab = "po"; var ok = save(); goto("inventory"); if(ok) toast(po.id + " placed with " + supplier(po.supplierId).name);
   });
 }
 function modalNewSupplier(){
@@ -6182,7 +6511,7 @@ document.addEventListener("click", function(e){
     case "area-edit": if(!can("config")){ toast("Only an owner or manager can change the areas", true); return; } modalAreaWords(el.dataset.z); break;
     case "area-reset":
       if(!can("config")){ toast("Only an owner or manager can change the areas", true); return; }
-      if(confirm("Put the words for every area back to the default?")){ delete DB.settings.areaWords; save(); renderSettings(); toast("Areas restored"); }
+      if(confirm("Put the words for every area back to the default?")){ delete DB.settings.areaWords; var okA = save(); renderSettings(); if(okA) toast("Areas restored"); }
       break;
     case "numbering": if(!can("staff")){ toast("Only an owner can change the numbering", true); return; } modalNumbering(); break;
     case "opp-add": { var oc = cust(el.dataset.id); if(oc) modalAddOpp(oc); break; }
@@ -6191,12 +6520,12 @@ document.addEventListener("click", function(e){
     case "sched-remove": {
       if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; }
       var gone2 = schedule().filter(function(x){ return x.id === el.dataset.id; })[0];
-      if(gone2 && confirm("Take " + gone2.name + " off the schedule?")){ setSchedule(schedule().filter(function(x){ return x !== gone2; })); toast(gone2.name + " removed"); }
+      if(gone2 && confirm("Take " + gone2.name + " off the schedule?")){ setSchedule(schedule().filter(function(x){ return x !== gone2; })); if(lastSaveOk) toast(gone2.name + " removed"); }
       break;
     }
     case "sched-reset":
       if(!can("config")){ toast("Only an owner or manager can change the schedule", true); return; }
-      if(confirm("Put the service schedule back to the default?")){ setSchedule(copySchedule(true)); toast("Schedule restored"); }
+      if(confirm("Put the service schedule back to the default?")){ setSchedule(copySchedule(true)); if(lastSaveOk) toast("Schedule restored"); }
       break;
     case "car-parts": closePanel(); state.carMode = "parts"; state.carZone = null; state.carItem = null; goto("car"); break;
     case "pick-image": { var fi = $("#imgFile"); if(fi) fi.click(); break; }
@@ -6227,17 +6556,17 @@ document.addEventListener("click", function(e){
       if(rl.length <= def.min){ toast("Keep at least " + def.min + " " + def.unit + (def.min === 1 ? "" : "s"), true); break; }
       var removed = rl.splice(+el.dataset.i, 1)[0];
       setList(rk, rl);
-      toast("Removed " + removed);
+      if(lastSaveOk) toast("Removed " + removed);
       break;
     }
     case "list-reset": {
       var dk = el.dataset.k;
-      if(confirm("Restore the default " + listDef(dk).label.toLowerCase() + "?")){ setList(dk, DEFAULT_LISTS[dk].slice()); toast("Default restored"); }
+      if(confirm("Restore the default " + listDef(dk).label.toLowerCase() + "?")){ setList(dk, DEFAULT_LISTS[dk].slice()); if(lastSaveOk) toast("Default restored"); }
       break;
     }
     case "timing-edit": modalTimings(+el.dataset.g); break;
     case "perms-reset":
-      if(confirm("Put every role back to the permissions the app ships with?")){ delete DB.settings.perms; save(); setRole(); renderSettings(); toast("Roles reset"); }
+      if(confirm("Put every role back to the permissions the app ships with?")){ delete DB.settings.perms; save(); setRole(); renderSettings(); if(lastSaveOk) toast("Roles reset"); }
       break;
     case "set-tab": state.setTab = el.dataset.t; renderSettings(); break;
     case "setup-shop": modalSetupShop(); break;
@@ -6265,7 +6594,7 @@ document.addEventListener("click", function(e){
     case "service-add": if(!can("config")){ toast("Only an owner or manager can change service prices", true); return; } modalAddService(); break;
     case "service-edit": if(!can("config")){ toast("Only an owner or manager can change service prices", true); return; } modalEditService(service(el.dataset.id)); break;
     case "service-remove": if(!can("config")){ toast("Only an owner or manager can change service prices", true); return; } removeService(service(el.dataset.id)); break;
-    case "service-reset": if(!can("config")){ toast("Only an owner or manager can change service prices", true); return; } setServices(DEFAULT_SERVICES.map(function(x){ return {id:x.id, name:x.name, price:x.price, cost:x.cost}; })); toast("Service list restored"); break;
+    case "service-reset": if(!can("config")){ toast("Only an owner or manager can change service prices", true); return; } setServices(defaultServices(!!DB.settings.ownShop)); if(lastSaveOk) toast("Service list restored"); break;
     case "new-supplier": if(!can("suppliers")){ toast("Only roles allowed to manage suppliers can add one", true); return; } modalNewSupplier(); break;
     case "edit-supplier": if(!can("suppliers")){ toast("Ask an owner or manager to change a supplier", true); return; } modalEditSupplier(supplier(el.dataset.id)); break;
     case "remove-supplier": if(!can("suppliers")){ toast("Ask an owner or manager to change a supplier", true); return; } removeSupplier(supplier(el.dataset.id)); break;
@@ -6297,16 +6626,23 @@ document.addEventListener("click", function(e){
     case "new-staff": modalNewStaff(); break;
     case "edit-staff": modalEditStaff(DB.staff.filter(function(x){ return x.id === el.dataset.id; })[0]); break;
     case "remove-staff": removeStaff(DB.staff.filter(function(x){ return x.id === el.dataset.id; })[0]); break;
-    case "theme": if(!can("config")) break; DB.settings.color = el.dataset.c; applyTheme(el.dataset.c); save(); renderSettings(); toast("Colour updated"); break;
+    case "theme": if(!can("config")) break; DB.settings.color = el.dataset.c; applyTheme(el.dataset.c); var okT = save(); renderSettings(); if(okT) toast("Colour updated"); break;
     case "clear-data":
       if(!can("staff")){ toast("Only an owner can clear the data", true); break; }
       if(confirm("Clear all jobs, customers, cars, follow-ups, purchase orders and stock history" + (ENV_LABEL ? " in the " + ENV_LABEL + " copy" : "") + "?\n\nStaff, settings, prices, the service schedule, the parts list and suppliers stay, with stock at zero. This cannot be undone.")){
-        clearTestData(); save(); closePanel(); goto("dashboard"); toast("Test data cleared");
+        var wasDemo = isDemo();
+        clearTestData(); var okC = save(); closePanel(); goto("dashboard"); if(okC) toast(wasDemo ? "Test data cleared" : "Jobs and customers cleared");
       }
       break;
     case "reset":
       if(!can("staff")){ toast("Only an owner can reset the data", true); break; }
-      if(confirm("Reset all demo data? Your changes will be lost.")){ DB = seed(); applyTheme(null); applyAppName(); save(); closePanel(); goto("dashboard"); toast("Demo data reset"); }
+      // a real workshop is only replaced once its name is typed (modalLoadDemo)
+      if(!isDemo()){ modalLoadDemo(); break; }
+      if(confirm("Reset all demo data? Your changes will be lost.")){
+        var was = DB; DB = seed();
+        if(!save(true)){ DB = was; toast(storageFullMsg("the demo was not reset and nothing was deleted"), true); break; }
+        applyTheme(null); applyAppName(); closePanel(); goto("dashboard"); toast("Demo data reset");
+      }
       break;
   }
 });
@@ -6336,12 +6672,68 @@ $("#loginForm").addEventListener("submit", function(e){
   e.preventDefault();
   var err = attemptLogin($("#loginUser").value, $("#loginPass").value, $("#loginRemember").checked);
   $("#loginPass").value = "";
-  if(err){ loginError(err); return; }
+  if(err){ renderDemoAccounts(); loginError(err); return; }
   loginError("");
   enterApp();
-  toast("Welcome back, " + me().name.split(" ")[0]);
+  if(lastSaveOk) toast("Welcome back, " + me().name.split(" ")[0]);
 });
 $("#loginForm").addEventListener("input", function(){ loginError(""); });
+/* Another tab saved the workshop. This tab takes what it stored and saves nothing
+   here, so it never writes its old copy back over the new one. On the sign-in
+   page the workshop's name and accounts follow. Signed in, an open form closes,
+   because it was filled in against the old copy; if this account is not in the
+   workshop now stored (another tab created one, or loaded the demo), it signs out. */
+function followStored(){
+  var raw = null;
+  try { raw = localStorage.getItem(KEY); } catch(e){ raw = null; }
+  if(!raw || raw === JSON.stringify(DB) || !reloadSaved()) return;   // nothing new
+  if(document.documentElement.dataset.authed !== "1"){ renderDemoAccounts(); return; }
+  var still = DB.staff.some(function(x){ return x.id === state.userId && x.active !== false; });
+  var hadForm = $("#modalWrap").classList.contains("open");
+  closeModal();
+  if(!still){
+    clearSession(); closePanel();
+    showLogin("This browser now holds " + appName() + ", changed in another tab. Sign in again.");
+    return;
+  }
+  var restore = keepInline();
+  applyRole(); renderNav(); renderView(state.view);
+  if(state.panel) renderPanel();
+  var lost = restore();
+  if(hadForm) toast("This workshop was changed in another tab, so the form was closed and nothing in it was saved. Open it again.", true);
+  else if(lost) toast("This workshop was changed in another tab, and what you were typing has gone with the page it was on. Nothing in it was saved.", true);
+}
+/* Text typed into the page and not saved yet (a job note, an inspection note, a
+   question for the assistant) survives the re-draw: its words, the cursor and
+   which box had it. Returns how many could not be put back, because their box
+   is no longer on the page. */
+function keepInline(){
+  var act = document.activeElement, kept = [];
+  // a closed panel or a hidden view keeps its last page, so a box there is not on screen
+  function shown(el){
+    var p = el.closest("#panel"), v = el.closest(".view");
+    return p ? p.classList.contains("open") : !v || v.classList.contains("active");
+  }
+  $$("#noteText, .insp-note, #aiQuestion").filter(shown).forEach(function(el){
+    var dirty = el.value !== el.defaultValue, focus = el === act;
+    if(dirty || focus) kept.push({key:el.id ? "#" + el.id : '.insp-note[data-i="' + el.dataset.i + '"]', value:el.value, dirty:dirty, focus:focus,
+      a:el.selectionStart, b:el.selectionEnd});
+  });
+  return function(){
+    var lost = 0;
+    kept.forEach(function(k){
+      var el = $(k.key);
+      if(!el || !shown(el)){ if(k.dirty) lost++; return; }
+      if(k.dirty) el.value = k.value;
+      if(k.focus){ el.focus(); try { el.setSelectionRange(k.a, k.b); } catch(e){} }
+    });
+    return lost;
+  };
+}
+window.addEventListener("storage", function(e){ if(e.key === KEY) followStored(); });
+// Back to this page from the browser's back-forward cache: what was stored may
+// have changed while it was away, so it is read again, the same way.
+window.addEventListener("pageshow", function(e){ if(e.persisted) followStored(); });
 
 /* ================= init ================= */
 applyTheme(DB.settings.color); applyMode();
@@ -6352,7 +6744,8 @@ if(APP_ENV !== "production"){
   eb.textContent = APP_ENV === "uat" ? "UAT \u00b7 for testing, not live" : "DEV \u00b7 development copy";
 }
 applyAppName();
-save();
+// Nothing is written here. The demo is saved once someone signs in to it, so a
+// fresh browser holds nothing and Create your workshop has nothing to delete.
 var session = readSession();
 if(session){
   state.userId = session.userId;

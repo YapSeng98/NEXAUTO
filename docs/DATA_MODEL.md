@@ -94,11 +94,11 @@ erDiagram
 | name | string | |
 | qty | int | ≥ 1 |
 | price | money | **Copied** from the part or service when added |
-| cost | money | **Copied** from the part or service when added |
+| cost | money | **Copied** from the part or service when added. A part line whose cost is not above 0 has no cost yet: its job shows "Profit not available yet", and gross profit and margin (dashboard, analysis, Reports, the services and parts mix) leave that job out and say how many they left out. Revenue still counts it. Labour at cost 0 is a real cost of nothing and is counted. Read-time rule only; nothing extra is stored |
 | approved | boolean | False until the customer approves. Extra work added in service starts as false |
 | by | FK → User | Who added the line |
 | service | FK → Service | Labour only, and only when picked from the price list. A pointer for reporting; the name, price and cost beside it are the copies that count. Absent on free-text labour |
-| needsPrice | boolean | Set when a technician describes work themselves and cannot price it. Blocks sending the quote until an advisor sets a price. Never set when the line came from the service list, because that already carries a price |
+| needsPrice | boolean | Set when a technician describes work themselves and cannot price it, or when a part with no price yet (price 0) is quoted. Blocks sending the quote, approving the quote or extra work, and taking payment until someone who sees prices sets one. The printed quotation shows "Price to follow" for it and "N items still to price" in place of a total; the jobs list says "Needs pricing". Never set when the line came from the service list, because that already carries a price. Stored only when true on part lines |
 | finding | int | The index of the inspection point this line answers, stamped when the line is raised from a finding. Explicit rather than matched on wording, so renaming the line does not break the link |
 
 ### Payment
@@ -134,8 +134,8 @@ erDiagram
 | stock | int | On hand |
 | reserved | int | Held for approved open jobs |
 | reorder | int | Low stock when available ≤ reorder |
-| cost | money | Owners and managers only |
-| price | money | Selling price |
+| cost | money | Owners and managers only. 0 means no cost yet: shown as "No cost yet", and a purchase order line for it is not counted as free. Saving a price without a cost is allowed, with a warning that profit on jobs with the part will not show until it has one |
+| price | money | Selling price. 0 means no price yet (a new workshop's basic parts list starts this way): shown as "No price yet", and quoting the part adds a `needsPrice` line |
 | supplier | FK → Supplier | |
 | image | string | Optional photo as a data URL, resized to 200px before saving |
 | zone | string, optional | Which area of the car the part is filed under on the car view. Absent means it is worked out from the name, then the category; `none` means it fits no one area |
@@ -164,7 +164,9 @@ How often a wear part is due, for the car view's Service life. Lives in
 | phone | string |
 
 ### Service
-The shop's labour price list. In the demo it lives in `settings.services`
+The shop's labour price list. A workshop made with **Create your workshop** gets the
+demo's service names with `price` 0 and `cost` 0 (no price yet); quoting one adds a
+line with `needsPrice`, like a part with no price. No field was added. In the demo it lives in `settings.services`
 rather than as its own table, because it is a shop setting; in production it is
 a table (see [SUPABASE_PLAN.md](SUPABASE_PLAN.md)).
 
@@ -246,7 +248,8 @@ different workshop without edits:
 | color | string or null | Brand colour; every other shade is derived from it |
 | shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed on the quotation and health report. `quoteTerms` and `reportNote` fall back to `DEFAULT_PAPERWORK` until the shop writes its own; blank leaves them off |
 | numbering | `{order, po}`, optional | Prefixes for job and purchase-order numbers, up to 8 letters, digits, dashes or slashes. Falls back to `DEFAULT_NUMBERING` (`WO-`, `PO-`). The next numbers are `nextWO` and `nextPO` |
-| money | `{currency, taxLabel, taxRate}` | Falls back to `DEFAULT_MONEY` |
+| money | `{currency, taxLabel, taxRate, dialCode}` | Falls back to `DEFAULT_MONEY`. `dialCode` (since v0.31.4, optional, default `+65`) is the workshop's own country code: a phone number matches with or without it |
+| ownShop | boolean, optional | Set by Create your workshop (since v0.31.4). Such a workshop is never treated as the demo, even if a demo username and password work in it. Absent in the demo and in workshops made before it |
 | lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Each an ordered array of strings, each editable in Settings → Lists. `followUps` are the reasons offered when a follow-up is added by hand |
 | services | Service[] | The labour price list. An empty array is a real answer |
 | schedule | Schedule item[] | The service schedule. Falls back to `DEFAULT_SCHEDULE` when absent |
@@ -290,7 +293,7 @@ code runs a different shop by changing only this object.
 | shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed under the name on quotations and job sheets; the terms close the quotation (its validity line is always added), the note closes the health report. A blank field is left off rather than printed empty |
 | numbering | `{order, po}` | Prefixes for new job and PO numbers |
 | areaWords | `[area, word[]][]` | The words that put things in each area of the car view |
-| money | `{currency, taxLabel, taxRate}` | `taxRate` is a percentage and defaults to **0**, which removes the tax line entirely |
+| money | `{currency, taxLabel, taxRate, dialCode}` | `taxRate` is a percentage and defaults to **0**, which removes the tax line entirely. `dialCode` is the country code phone numbers are matched with, `+65` unless set |
 | services | `[{id, name, price, cost}]` | The labour price list. An **empty array is a real answer** — unlike the other lists it does not fall back to the defaults, because a shop is allowed to sell no fixed services |
 | lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Falls back to the defaults when empty |
 | timings | numbers | Includes `discountCap` (percent an advisor may give) and `quoteValidDays` |
