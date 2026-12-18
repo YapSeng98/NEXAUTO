@@ -69,6 +69,9 @@ it. So:
 - Every one of those handlers **re-checks the permission when it fires**, so
   forcing the button back into the page and clicking it is refused. There are
   tests that do exactly that.
+- That is not yet true everywhere (checked 2026-12-09): the handlers for users,
+  roles, timing, the other lists and "Take payment and close" do not re-check,
+  so a forced click still works. See [ROLES.md](ROLES.md).
 
 This narrows C1 to what it always really was: **a data-exposure problem.** Costs,
 prices and margins are still rendered for every role and hidden with CSS, and

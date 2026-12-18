@@ -106,6 +106,12 @@ The split is deliberate: a manager runs the shop day to day, so they set prices,
 lists and timings. Anything that could lock people out — users, roles, the
 shop's own identity — stays with the owner.
 
-**Every one of these re-checks the permission in its handler**, not just in CSS.
-Forcing the button into the page and clicking it is refused, and there are tests
-that do exactly that.
+**Not all of these re-check the permission in their handler yet** (checked in
+`index.html` on 2026-12-09, the same on `dev` and `main`). App colour, workshop
+name and details, money and quotes, services, suppliers and reset demo data do:
+forcing the button into the page and clicking it is refused, and there are tests
+that do exactly that. Users (add, edit, remove), roles (the tick boxes and
+Restore defaults), timing and the other lists do not: other roles don't see the
+buttons, but a forced click from the browser's developer tools still works. The
+same is true of "Take payment and close". These need fixing before real staff
+sign in.
