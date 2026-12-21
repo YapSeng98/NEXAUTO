@@ -10,15 +10,26 @@ const PERM_KEYS=RAW.match(/owner:\s*\{([^}]+)\}/)[1].split(',').map(s=>s.split('
 // break every test until the key was updated in two places.
 const DBKEY=RAW.match(/var KEY = "([^"]+)"/)[1];
 const session=(userId='s1',at=Date.now())=>JSON.stringify({userId,at,remember:true});
+// jsdom has no IndexedDB or canvas: the app takes this photo store and shrinker
+// instead (window.NEXAUTO_TEST_PHOTOS). opts.photos shares one store between windows.
+function fakePhotos(o={}){const recs={};const F={recs,full:!!o.full,
+  store:{put(r,cb){if(F.full)return cb('the photo space on this device is full');recs[r.id]=r;cb(null);},get(id,cb){cb(null,recs[id]||null);},
+    del(ids,cb){ids.forEach(i=>delete recs[i]);if(cb)cb(null);},list(cb){cb(null,Object.values(recs).map(r=>({id:r.id,orderId:r.orderId,at:r.at})));},
+    clear(cb){for(const k in recs)delete recs[k];if(cb)cb(null);}},
+  shrink(file,cb){cb(null,{blob:'data:image/jpeg;base64,AAAA',w:10,h:10,bytes:4});}};return F;}
 function app(storage,opts={}){
+  const photos=opts.photos||fakePhotos();
   const dom=new JSDOM(RAW,{runScripts:'dangerously',url:opts.url||'https://nexauto.test/',beforeParse(w){
     w.confirm=()=>true;
+    if(!opts.noPhotoStore)w.NEXAUTO_TEST_PHOTOS=photos;
     if(!opts.anon&&!opts.session) w.localStorage.setItem('nexauto_session',session());
     if(storage) for(const k in storage) w.localStorage.setItem(k,storage[k]);
     if(opts.session) w.localStorage.setItem('nexauto_session',opts.session);
+    if(opts.before) opts.before(w);
   }});
   const w=dom.window,d=w.document,errs=[];w.addEventListener('error',e=>errs.push(e.message));OPEN.push(w);
-  const A={w,d,errs,
+  const A={w,d,errs,photos,
+    takePhoto(sel,n=1){A.click(sel);const f=d.querySelector('#photoFile');Object.defineProperty(f,'files',{value:Array.from({length:n},(_,i)=>new w.File(['x'],'p'+i+'.jpg',{type:'image/jpeg'})),configurable:true});f.dispatchEvent(new w.Event('change',{bubbles:true}));},
     $:s=>d.querySelector(s),$$:s=>[...d.querySelectorAll(s)],
     click(s){const e=typeof s==='string'?d.querySelector(s):s;if(!e)throw new Error('element not found: '+s);e.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));},
     submit(){d.querySelector('#modalForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));},
@@ -61,7 +72,7 @@ function T(name,fn){if(!inShard)return;if(process.env.TRACE)console.error('> '+s
 // SHARD=k/n runs every n-th section, starting at the k-th, so tests/run.js can split
 // the suite across fresh processes: one process holding ~800 windows runs out of memory.
 const SHARD=(process.env.SHARD||'').split('/').map(Number);let sectionNo=0,inShard=true;
-function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;sectionNo++;inShard=!SHARD[1]||sectionNo%SHARD[1]===SHARD[0]%SHARD[1];}
+function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;sectionNo++;inShard=(!SHARD[1]||sectionNo%SHARD[1]===SHARD[0]%SHARD[1])&&(!process.env.ONLY||new RegExp(process.env.ONLY).test(n));}
 
 // ============ 1. CHECK-IN ============
 S('1 Check-in');
@@ -87,7 +98,7 @@ T('Start inspection moves to Inspection stage',()=>{a.click('[data-action="start
 T('Cannot finish with unchecked items',()=>{a.click('[data-action="finish-insp"]');return a.stage().includes('Inspection')&&a.toast().includes('remaining');});
 T('Button shows how many items are left',()=>{a.click(a.$$('[data-action="insp-set"][data-s="good"]')[0]);return a.$('[data-action="finish-insp"]').textContent.includes('9 left');});
 T('Notes are saved',()=>{const n=a.$('[data-action="insp-note"][data-i="1"]');a.change(n,'Pads 3mm');return a.order('WO-1047').inspection[1].note==='Pads 3mm';});
-T('Finish moves to Quotation with draft quote',()=>{a.checkAll();a.click(a.$$('[data-action="insp-set"][data-s="problem"]')[1]);a.click('[data-action="finish-insp"]');const o=a.order('WO-1047');return o.stage==='quotation'&&o.quoteStatus==='draft';});
+T('Finish moves to Quotation with draft quote',()=>{a.checkAll();a.click(a.$$('[data-action="insp-set"][data-s="problem"]')[1]);a.takePhoto('[data-action="photo-take"][data-i="1"]');a.click('[data-action="finish-insp"]');const o=a.order('WO-1047');return o.stage==='quotation'&&o.quoteStatus==='draft';});
 T('Problem items appear as findings with "Add to quote"',()=>a.$('#panelBody').textContent.includes('Brake pads and discs')&&!!a.$('[data-action="add-labor"][data-prefill]'));
 T('Checklist locks after inspection',()=>{a.tab('inspection');return a.$$('[data-action="insp-set"]').every(b=>b.disabled);});
 T('No script errors',()=>a.errs.length===0);}
@@ -551,7 +562,7 @@ T('It does not claim the customer is deciding',()=>{const b=tech();b.openOrder('
 T('Once sent, the technician sees it is with the customer',()=>{const b=tech();b.openOrder('WO-1043');return b.$('#panelFoot').textContent.includes('waiting for the customer');});
 T('The empty item list tells a technician what to do instead',()=>{const b=tech();b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return b.$('#panelBody').textContent.includes('an advisor puts a price on any labour');});
 T('An advisor gets the buttons that actually move it on',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return !!b.$('[data-action="add-part"]')&&!!b.$('[data-action="add-labor"]')&&!!b.$('[data-action="send-quote"]');});
-T('A finding can be turned into a quote line',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();b.click(b.$$('[data-action="insp-set"][data-s="problem"]')[2]);b.click('[data-action="finish-insp"]');b.tab('items');b.click('[data-action="add-labor"][data-prefill]');b.F('price').value='120';b.submit();return b.order('WO-1047').items.length===1;});
+T('A finding can be turned into a quote line',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();b.click(b.$$('[data-action="insp-set"][data-s="problem"]')[2]);b.takePhoto('[data-action="photo-take"][data-i="2"]');b.click('[data-action="finish-insp"]');b.tab('items');b.click('[data-action="add-labor"][data-prefill]');b.F('price').value='120';b.submit();return b.order('WO-1047').items.length===1;});
 T('No script errors',()=>{const b=tech();b.openOrder('WO-1043');return b.errs.length===0;});
 }
 
@@ -622,7 +633,7 @@ T('A quote that has not gone out is marked as a draft',()=>{const b=adv();b.open
 T('A sent quote can still be reviewed afterwards',()=>{const b=adv();openPreview(b,'WO-1043');return b.$('#docWrap').classList.contains('open')&&doc(b).includes('Quotation WO-1043')&&doc(b).includes('Sent to the customer');});
 T('An approved quote says so',()=>{const b=adv();b.openOrder('WO-1043');b.click('[data-action="approve-quote"]');b.tab('items');b.click('[data-action="preview-quote"]');return doc(b).includes('Approved by the customer');});
 T('It carries the workshop name, so renaming flows through',()=>{const b=app();b.go('settings');b.click('[data-action="app-name"]');b.F('name').value='Ah Seng Motors';b.submit();openPreview(b,'WO-1043');return doc(b).includes('Ah Seng Motors');});
-T('It shows the customer, vehicle and mileage',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const c=b.db().customers.find(x=>x.id===o.customerId);return doc(b).includes(c.name)&&doc(b).includes(c.phone)&&doc(b).includes('SGP 4021 A');});
+T('It shows the customer, vehicle and mileage',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const c=b.db().customers.find(x=>x.id===o.customerId);return doc(b).includes(c.name)&&doc(b).includes(c.phones[0])&&doc(b).includes('SGP 4021 A');});
 T('It lists every quoted line with its amount',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');return o.items.every(i=>doc(b).includes(i.name));});
 T('It shows the total the customer would pay',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const t=b.total(o);return doc(b).includes('$'+t.total.toLocaleString());});
 T('The discount is shown when there is one',()=>{const b=adv();openPreview(b,'WO-1043');return b.order('WO-1043').discount>0&&doc(b).includes('Discount');});
@@ -724,7 +735,7 @@ S('36 Findings linked to quote lines');
 const adv=()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');return b;};
 // WO-1047 to quotation with one problem finding at index 1
 const prep=b=>{b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();
-  b.click(b.$$('[data-action="insp-set"][data-s="problem"]')[1]);
+  b.click(b.$$('[data-action="insp-set"][data-s="problem"]')[1]);b.takePhoto('[data-action="photo-take"][data-i="1"]');
   b.click('[data-action="finish-insp"]');b.tab('items');};
 const payOff=b=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');
   b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.submit();};
@@ -929,7 +940,7 @@ T('Restore default puts the list back',()=>{const b=app();lists(b);b.click(`[dat
 T('Changes survive a reload',()=>{const b=app();lists(b);const id=b.db().settings.services[2].id;b.click(`[data-action="service-edit"][data-id="${id}"]`);b.F('price').value='111';b.submit();const c=app(b.storage());return c.db().settings.services.find(x=>x.id===id).price===111;});
 T('An advisor forcing a change is refused',()=>{const a=as('priya.nair','advisor123');a.go('settings');a.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="service-add"></button>');a.click('#x');return a.toast().includes('owner or manager')&&!a.modalOpen();});
 
-T('Adding labour offers the price list',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');const opts=[...b.F('service').options].map(o=>o.textContent);b.click('[data-action="close-modal"]');return opts.some(t=>t.includes('Wheel alignment'))&&opts.some(t=>t.includes('Something else'));});
+T('Adding labour offers the price list',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');const opts=[...b.F('service').options].map(o=>o.textContent);b.click('[data-action="close-modal"]');return opts.some(t=>t.includes('Wheel alignment'))&&opts.some(t=>t.includes('Others (not in the list)'));});
 T('Picking one takes its price and cost',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');const sv=b.db().settings.services.find(x=>x.name==='Wheel alignment');b.set('service',sv.id);b.submit();const it=b.order('WO-1047').items[0];return it.name==='Wheel alignment'&&it.price===sv.price&&it.cost===sv.cost&&!it.needsPrice;});
 T('The line remembers which service it came from',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');const sv=b.db().settings.services[1];b.set('service',sv.id);b.submit();return b.order('WO-1047').items[0].service===sv.id;});
 T('An advisor sees the price beside each service',()=>{const a=as('priya.nair','advisor123');toQuote(a);a.click('[data-action="add-labor"]');const txt=[...a.F('service').options].map(o=>o.textContent).join('|');a.click('[data-action="close-modal"]');return txt.includes('$');});
@@ -1398,11 +1409,11 @@ T('Or with a dash',()=>{const b=app();addCust(b,{phone:'9123-4567',plate:'NXA 10
 T('New order with a new customer refuses it too',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Someone New';b.F('cphone').value='9123-4567';b.F('plate').value='NXA 1002 B';b.F('model').value='Kia Picanto';b.F('mileage').value='1000';b.submit();
   const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling')&&b.db().orders.length===n;b.click('[data-action="close-modal"]');return ok;});
 T('A new number is saved and shown exactly as typed',()=>{const b=app();addCust(b,{name:'Dash Person',phone:'8101-1001',plate:'NXA 1003 C'});const c=b.db().customers.find(x=>x.name==='Dash Person');
-  custSearch(b,'Dash Person');return !!c&&c.phone==='8101-1001'&&b.$('#v-customers .row-card .sub').textContent.includes('8101-1001')&&b.$('#panelSub').textContent.includes('8101-1001');});
+  custSearch(b,'Dash Person');return !!c&&c.phones[0]==='8101-1001'&&b.$('#v-customers .row-card .sub').textContent.includes('8101-1001')&&b.$('#panelSub').textContent.includes('8101-1001');});
 T('Search by digits finds a number saved with a space',()=>{const b=app();return custSearch(b,'91234567').includes('c1');});
 T('And a number saved without spaces is found typed with them',()=>{const b=app();addCust(b,{name:'No Space',phone:'81011001',plate:'NXA 1004 D'});const id=b.db().customers.find(x=>x.name==='No Space').id;return custSearch(b,'8101 1001').includes(id)&&custSearch(b,'8101-1001').includes(id);});
 T('A search with no digits never matches every customer',()=>{const b=app();const all=b.db().customers;const ids=custSearch(b,'Tan');
-  const want=all.filter(c=>(c.name+' '+c.phone+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes('tan')||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes('TAN'))).map(c=>c.id).sort();return ids.length>0&&ids.length<all.length&&JSON.stringify(ids.slice().sort())===JSON.stringify(want);});
+  const want=all.filter(c=>(c.name+' '+c.phones.join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes('tan')||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes('TAN'))).map(c=>c.id).sort();return ids.length>0&&ids.length<all.length&&JSON.stringify(ids.slice().sort())===JSON.stringify(want);});
 T('A plate typed without spaces is found',()=>{const b=app();return custSearch(b,'sgp4021a').includes('c1');});
 T('No script errors',()=>{const b=app();custSearch(b,'9123-4567');custSearch(b,'Tan');return b.errs.length===0;});
 }
@@ -1496,7 +1507,7 @@ S('66 A created workshop is never the demo');
 const fresh=()=>app(null,{anon:true});
 const lookalike=()=>{const b=fresh();b.click('[data-action="setup-shop"]');b.F('shop').value='Look Alike Motors';b.F('owner').value='Alex Tan';b.F('username').value='alex.tan';b.F('password').value='owner123';b.F('confirm').value='owner123';b.submit();return b;};
 const card=b=>{b.setTab('general');return b.$$('#v-settings .card').find(c=>c.querySelector('[data-action="reset"]'));};
-T('A new workshop is marked as created; the demo is not; data version 8 and its key are kept',()=>{const b=fresh();setupShop(b);const d=b.db();const demo=app().db();return d.settings.ownShop===true&&!('ownShop' in demo.settings)&&d.v===8&&demo.v===8&&DBKEY==='nexauto_demo_v8';});
+T('A new workshop is marked as created; the demo is not; data version 9 and its key are kept',()=>{const b=fresh();setupShop(b);const d=b.db();const demo=app().db();return d.settings.ownShop===true&&!('ownShop' in demo.settings)&&d.v===9&&demo.v===9&&DBKEY==='nexauto_demo_v9';});
 T('With the demo\'s own sign-in, the sign-in page still shows no demo card, hint or "Demo only"',()=>{const b=lookalike();b.signOut();return b.$('#demoAccounts').hidden===true&&b.$$('#demoAccounts .demo-acc').length===0&&b.$('#loginUser').placeholder==='Your username'&&!/demo/i.test(b.$('.login-foot').textContent);});
 T('And the owner still signs in with it',()=>{const b=lookalike();b.signOut();b.login('alex.tan','owner123');return b.authed()&&b.$('#brandName').textContent==='Look Alike Motors';});
 T('Settings speaks of the workshop\'s data, and Load the demo asks for the name',()=>{const b=lookalike();let asked=0;b.w.confirm=()=>{asked++;return true;};const c=card(b);const h=c.querySelector('h2').textContent,btn=c.querySelector('[data-action="reset"]').textContent;b.click('[data-action="reset"]');
@@ -1603,7 +1614,7 @@ T('Names, categories and reorder levels come from the demo; no cost, no price, n
 T('The parts list says "No price yet" and "No cost yet", never a figure',()=>{const b=real();b.go('inventory');const rows=b.$$('#v-inventory tbody tr');
   return rows.length===b.db().inventory.length&&rows.every(r=>r.querySelector('td[data-price]').textContent==='No price yet'&&r.querySelector('td[data-cost]').textContent==='No cost yet');});
 T('So does the parts reading of the car view',()=>{const b=real();b.go('car');b.click('[data-action="car-mode"][data-m="parts"]');b.click('#carSide .car-zone[data-zone="engine"]');const amts=b.$$('#carSide .car-part [data-price]').map(e=>e.textContent);return amts.length>0&&amts.every(t=>t==='No price yet');});
-T('And the part picker on a quote',()=>{const b=real();quoteJob(b);b.tab('items');b.click('[data-action="add-part"]');const o=[...b.F('sku').options].map(x=>x.textContent);b.click('[data-action="close-modal"]');return o.length>0&&o.every(t=>t.endsWith('no price yet'));});
+T('And the part picker on a quote',()=>{const b=real();quoteJob(b);b.tab('items');b.click('[data-action="add-part"]');const o=[...b.F('sku').options].filter(x=>x.value!=='__custom').map(x=>x.textContent);b.click('[data-action="close-modal"]');return o.length>0&&o.every(t=>t.endsWith('no price yet'));});
 T('Quoting one makes a line that needs a price, at 0, with the badge and the Set price button',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);const it=b.order(id).items[0];
   return it.type==='part'&&it.sku===SKU&&it.needsPrice===true&&it.price===0&&b.$('#panelBody').textContent.includes('Needs pricing')&&!!b.$('#panelBody [data-action="price-item"]')&&b.toast().includes('no price yet');});
 T('The quote cannot be sent until it has a price',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);b.click('[data-action="send-quote"]');return b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
@@ -1632,7 +1643,7 @@ S('72 Phone numbers with or without the country code');
 {
 const money=b=>{b.setTab('general');return b.$$('#v-settings .card').find(c=>c.querySelector('[data-action="money-rules"]'));};
 const setCode=(b,code)=>{money(b);b.click('[data-action="money-rules"]');b.F('dialCode').value=code;b.submit();};
-const textHits=(b,q)=>b.db().customers.filter(c=>(c.name+' '+c.phone+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes(q.toLowerCase())||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes(q.replace(/\s+/g,'').toUpperCase()))).map(c=>c.id).sort();
+const textHits=(b,q)=>b.db().customers.filter(c=>(c.name+' '+c.phones.join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes(q.toLowerCase())||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes(q.replace(/\s+/g,'').toUpperCase()))).map(c=>c.id).sort();
 T('Settings shows the country code, +65 unless changed',()=>{const b=app();const c=money(b);return [...c.querySelectorAll('.line')].some(l=>l.textContent==='Country code for phone numbers+65');});
 T('"+65 9123 4567" is the customer on file as 9123 4567',()=>{const b=app();addCust(b,{phone:'+65 9123 4567',plate:'NXA 7201 A'});const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');return ok;});
 T('So is "6591234567", and "0065 9123 4567"',()=>{const b=app();addCust(b,{phone:'6591234567',plate:'NXA 7202 B'});const a1=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');addCust(b,{phone:'0065 9123 4567',plate:'NXA 7203 C'});const a2=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');return a1&&a2;});
@@ -1873,7 +1884,7 @@ T('F3: no profit line under "Not available yet"; the revenue line stays',()=>{co
 // F4: tax 9%, one paid job net 100, cost 40: profit 60, margin 60/100 = 60% everywhere (was 60/109 = 55%).
 const taxed=()=>{const b=real();setTax(b,9);job(b);labour(b,100,40);pay(b);return b;};
 T('F4: dashboard today margin over net, like the tile: 60% (before GST)',()=>{const b=taxed();const want=['$60','Margin 60% (before GST)'];return same(kp(b,'dashboard','.kpi','Gross profit'),want)&&same(kp(b,'dashboard','.stat','Gross profit'),want);});
-T('F4: Reports margin over net: 60% (before GST); revenue still the amount paid ($109)',()=>{const b=taxed();return same(kp(b,'reports','.kpi','Gross profit'),['$60','Margin 60% (before GST)'])&&kp(b,'reports','.kpi','Revenue')[0]==='$109';});
+T('F4: Reports margin over net: 60% (before GST); revenue before GST ($100, owner D6 in round 5)',()=>{const b=taxed();return same(kp(b,'reports','.kpi','Gross profit'),['$60','Margin 60% (before GST)'])&&kp(b,'reports','.kpi','Revenue (before GST)')[0]==='$100';});
 T('Nit: with tax on, the money-mix note says line prices are before GST',()=>{const b=taxed();b.go('dashboard');const c=b.$$('#v-dashboard .card').find(x=>x.querySelector('h2')&&x.querySelector('h2').textContent==='Where the money comes from');
   return c.querySelector('.ana-foot').textContent==='Line prices before any discount on the job and before GST.';});
 T('With tax off (the demo), no "(before ...)" anywhere and the margins read as before',()=>{const b=app();b.go('dashboard');const dash=b.$('#v-dashboard').textContent;b.go('reports');const rep=b.$('#v-reports').textContent;
@@ -1917,6 +1928,228 @@ T('Priced in Settings first, it is quoted at that price as before',()=>{const b=
 T('Restore default in a new workshop brings back the names, not the demo prices',()=>{const b=real();b.setTab('lists');b.click('[data-action="service-edit"][data-id="sv1"]');b.F('price').value='150';b.submit();b.click('[data-action="service-reset"]');
   const sv=b.db().settings.services;const d=app();d.setTab('lists');d.click('[data-action="service-reset"]');return sv.length===10&&sv.every(x=>x.price===0)&&d.db().settings.services.find(x=>x.id==='sv1').price===120;});
 T('No script errors',()=>{const b=real();job(b);addSv(b,'sv1');b.click('[data-action="preview-quote"]');b.setTab('lists');return b.errs.length===0;});
+}
+
+// ============ ROUND 5 (owner's list of 2026-12-18; spec round5-spec.md, data note round5-data-note.md) ============
+const R5=(()=>{
+  const fresh=()=>app(null,{anon:true});
+  const real=(tax)=>{const b=fresh();setupShop(b);if(tax!==undefined){b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value=String(tax);b.submit();}return b;};
+  let n=0;
+  // a new customer's job at Quote and items
+  const job=(b,o={})=>{n++;addCust(b,{name:o.name||'R5 Customer '+n,phone:o.phone||'9700 '+(1000+n),plate:o.plate||'RFV '+n+' A'});b.click('#panelFoot [data-action="new-order"]');b.F('mileage').value='1000';b.submit();
+    if(o.stay)return b.db().orders.slice(-1)[0].id;b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return b.db().orders.slice(-1)[0].id;};
+  const tx=(b,s)=>{const e=b.$(s);return e?e.textContent:'none';};
+  const pay=(b,f={})=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');for(const k in f)b.F(k).value=f[k];b.F('settled').value='yes';b.submit();};
+  const points=(b,per,val,on=true)=>{b.setTab('general');b.click('[data-action="money-rules"]');b.F('pointsPer').value=per;b.F('pointsValue').value=val;b.F('pointsOn').checked=on;b.submit();};
+  return {fresh,real,job,tx,pay,points};
+})();
+
+S('81 Round 5: a v8 workshop upgrades to v9 in place (R5-7.3)');
+{
+const RAW8=fs.readFileSync(path.join(__dirname,'fixtures','v8-acf8afc3.json'),'utf8');const V8=JSON.parse(RAW8);
+const KEY8=DBKEY.replace('_v9','_v8');
+const open8=(extra={})=>app(Object.assign({[KEY8]:RAW8},extra),{session:session(V8.staff[0].id)});
+const strip=o=>JSON.parse(JSON.stringify(o));
+T('It opens signed in, with nothing reseeded',()=>{const b=open8();const d=b.db();return b.authed()&&d.v===9&&d.settings.appName==='Upgrade Motors'&&d.customers.length===1&&d.orders.length===2&&!d.orders.some(o=>o.id==='WO-1047');});
+T('The phone becomes phones[0]; type, contact and chassis are filled in',()=>{const c=open8().db().customers[0];return JSON.stringify(c.phones)==='["9123 4567"]'&&!('phone' in c)&&c.type==='person'&&c.contact===''&&c.vehicles[0].chassis==='';});
+const noRate=p=>{if(!p)return p;const c=Object.assign({},p);delete c.taxRate;return c;};
+T('Items, discounts, payments, stock and movements are unchanged (a paid bill only gains its tax rate)',()=>{const d=open8().db();
+  return JSON.stringify(d.orders.map(o=>[o.id,o.stage,o.items,o.discount,noRate(o.payment)]))===JSON.stringify(V8.orders.map(o=>[o.id,o.stage,o.items,o.discount,o.payment]))&&JSON.stringify(d.inventory)===JSON.stringify(V8.inventory)&&JSON.stringify(d.movements)===JSON.stringify(V8.movements)&&d.inventory.find(p=>p.sku==='SPK-IR01').stock===8;});
+T('The same figures: the paid job reads $305.20, the open quote $65.40',()=>{const b=open8();b.openOrder('WO-1001');b.tab('items');const a=R5.tx(b,'#panelBody .totals .grand');b.openOrder('WO-1002');b.tab('items');return a==='Total$305.20'&&R5.tx(b,'#panelBody .totals .grand')==='Total$65.40';});
+T('A bill paid before the upgrade keeps the rate it was charged at: 305.20 on 280 is 9%',()=>{const d=open8().db();return d.orders.find(o=>o.id==='WO-1001').payment.taxRate===9&&!('taxRate' in V8.orders.find(o=>o.id==='WO-1001').payment);});
+T('Accountant: changing the rate to 10% after the upgrade leaves the old bill at GST $25.20, total $305.20; the open quote moves to 10%',()=>{const b=open8();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='10';b.submit();
+  b.openOrder('WO-1001');b.tab('items');const paid=R5.tx(b,'#panelBody .totals');b.openOrder('WO-1002');b.tab('items');const open=R5.tx(b,'#panelBody .totals');
+  return paid.includes('GST 9%$25.20')&&paid.includes('Total$305.20')&&open.includes('GST 10%$6')&&open.includes('Total$66');});
+T('The demo\'s paid jobs store rate 0',()=>{const d=app().db();const paid=d.orders.filter(o=>o.payment);return paid.length>100&&paid.every(o=>o.payment.taxRate===0);});
+T('Points start off with an empty ledger, and every job has no photos',()=>{const d=open8().db();return d.settings.points.on===false&&d.settings.points.perCheckin===null&&d.points.length===0&&d.orders.every(o=>Array.isArray(o.photos)&&!o.photos.length);});
+T('The v8 copy is left exactly as it was (the rollback copy)',()=>{const b=open8();b.go('customers');return b.storage()[KEY8]===RAW8;});
+T('Upgrading twice changes nothing',()=>{const b=open8();const once=b.storage()[DBKEY];const c=app(b.storage(),{session:session(V8.staff[0].id)});return c.storage()[DBKEY]===once;});
+T('A v9 copy already saved wins over the v8 copy',()=>{const b=open8();const d=b.db();d.settings.appName='Renamed on v9';const c=app({[KEY8]:RAW8,[DBKEY]:JSON.stringify(d)},{session:session(V8.staff[0].id)});return c.db().settings.appName==='Renamed on v9';});
+// A browser with room for one workshop copy, not two: writes past the limit fail like a full store.
+const quota=limit=>w=>{const P=w.Storage.prototype,set=P.setItem;P.setItem=function(k,v){if(this===w.localStorage){let used=0;for(let i=0;i<this.length;i++){const kk=this.key(i);if(kk!==k)used+=kk.length+this.getItem(kk).length;}
+  if(used+String(k).length+String(v).length>limit){const e=new w.DOMException('The quota has been exceeded.','QuotaExceededError');throw e;}}return set.call(this,k,v);};};
+const tight=()=>app({[KEY8]:RAW8},{session:session(V8.staff[0].id),before:quota(RAW8.length*1.5)});
+T('Storage full at the upgrade: the message says an old copy from before the upgrade uses space',()=>{const b=tight();return !b.storage()[DBKEY]&&b.toast().includes('An old copy of this workshop from before the upgrade also uses space');});
+T('Until it is removed, changes are not saved, and Settings says why',()=>{const b=tight();b.setTab('general');const t=b.$('#v-settings').textContent;b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.F('name').value='Tan W L';b.submit();
+  return t.includes('Storage is full, so changes are not being saved until it is removed.')&&!b.storage()[DBKEY]&&b.toast().includes('old copy');});
+T('"Remove the old copy (from before the upgrade)": the v9 copy is written and checked, the v8 copy goes, and saves work again',()=>{const b=tight();b.setTab('general');b.click('[data-action="remove-old-copy"]');const st=b.storage();
+  const ok=!st[KEY8]&&JSON.parse(st[DBKEY]).v===9&&b.toast()==='Old copy removed. Changes are saved again.'&&!b.$('[data-action="remove-old-copy"]');b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.F('name').value='Tan W L';b.submit();return ok&&b.db().customers[0].name==='Tan W L';});
+T('With no room even then, nothing is removed',()=>{const b=app({[KEY8]:RAW8},{session:session(V8.staff[0].id),before:quota(RAW8.length+120)});b.setTab('general');b.click('[data-action="remove-old-copy"]');return b.storage()[KEY8]===RAW8&&b.toast().startsWith('There is still not enough room, so nothing was removed.');});
+T('A v9 workshop that has outgrown the space: a failed removal keeps the last good save and puts the old copy back',()=>{const a=open8();const st=a.storage();const good=st[DBKEY];
+  const room=Object.keys(st).reduce((n,k)=>n+k.length+st[k].length,0)+50;const b=app(st,{session:session(V8.staff[0].id),before:quota(room)});b.openOrder('WO-1002');b.tab('notes');
+  for(let i=0;i<25;i++){b.$('#noteText').value='x'.repeat(500);b.click('[data-action="add-note"]');}
+  b.setTab('general');b.click('[data-action="remove-old-copy"]');const s2=b.storage();return s2[DBKEY]===good&&s2[KEY8]===RAW8&&b.toast().startsWith('There is still not enough room, so nothing was removed.');});
+T('Only an owner may remove it',()=>{const d=app().db();const b=app({[DBKEY]:JSON.stringify(d),[KEY8]:RAW8},{anon:true});b.login('joanne.lim','manager123');
+  b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="remove-old-copy"></button>');b.click('#x');return b.storage()[KEY8]===RAW8&&b.toast()==='Only an owner can remove the old copy';});
+T('A v9 copy that cannot be read falls back to the old copy, and says so',()=>{const b=open8({[DBKEY]:'{broken'});return b.db().v===9&&b.db().settings.appName==='Upgrade Motors'&&b.toast()==='Restored from the copy before the upgrade, because the newer copy could not be read.';});
+T('The test photo store is only taken under the test runner',()=>/var PHOTO_TEST = \/\\bjsdom\\\/\/\.test\(navigator\.userAgent\)/.test(RAW));
+T('With neither key the demo is built, as before',()=>{const b=app();return b.db().v===9&&b.db().orders.length>200;});
+T('No script errors',()=>{const b=open8();b.openOrder('WO-1001');b.go('reports');return b.errs.length===0;});
+}
+
+S('82 Round 5: Add part and Add labor: price, remarks, Others (items 5 and 6)');
+{
+const {job,tx}=R5;
+const demo=()=>{const b=app();const id=job(b);return [b,id];};
+const lab=(b,id,f={})=>{b.click('[data-action="add-labor"]');b.set('service',id);for(const k in f)b.set(k,f[k]);b.submit();};
+const prt=(b,sku,f={})=>{b.click('[data-action="add-part"]');b.set('sku',sku);for(const k in f)b.set(k,f[k]);b.submit();};
+T('Add labor: picking Minor service fills its price, 120, and the line total',()=>{const [b]=demo();b.click('[data-action="add-labor"]');b.set('service','sv1');const ok=b.F('price').value==='120'&&tx(b,'#lineTotal')==='1 × $120 = $120'&&!b.F('price').readOnly;b.click('[data-action="close-modal"]');return ok;});
+T('A changed price is for this job only; the list keeps $120',()=>{const [b,id]=demo();lab(b,'sv1',{price:'110'});const it=b.order(id).items[0];return it.price===110&&it.listPrice===120&&it.priceBy==='s1'&&!!it.priceAt&&b.db().settings.services.find(s=>s.id==='sv1').price===120;});
+T('The line shows "$110 · list $120"; Activity says who priced it',()=>{const [b,id]=demo();lab(b,'sv1',{price:'110'});const line=b.$$('#panelBody .line').find(l=>l.textContent.includes('Minor service'));b.tab('overview');
+  return line.querySelector('[data-price]').textContent==='$110 · list $120'&&b.$('#panelBody').textContent.includes('Minor service — oil and filter priced at $110 (list $120) by Alex Tan');});
+T('The printed quote shows only $110',()=>{const [b]=demo();lab(b,'sv1',{price:'110'});b.click('[data-action="preview-quote"]');const t=tx(b,'#docBody .qd-table tbody');return t.includes('$110')&&!t.includes('120');});
+T('At the list price nothing is marked as changed',()=>{const [b,id]=demo();lab(b,'sv1');const it=b.order(id).items[0];return it.price===120&&!it.priceBy&&!b.$('#panelBody .list-was');});
+T('Add part: the price fills in from the parts list and changes with the pick',()=>{const [b]=demo();b.click('[data-action="add-part"]');b.set('sku','OIL-5W30');const a=b.F('price').value;b.set('sku','BRK-PADF1');const c=b.F('price').value;b.set('qty','2');const t=tx(b,'#lineTotal');b.click('[data-action="close-modal"]');return a==='60'&&c==='180'&&t==='2 × $180 = $360';});
+T('A part priced for the job leaves the parts list at $60',()=>{const [b,id]=demo();prt(b,'OIL-5W30',{price:'55',qty:'2'});const it=b.order(id).items[0];return it.price===55&&it.qty===2&&it.listPrice===60&&b.part('OIL-5W30').price===60;});
+T('Remarks show under the line and on the printed quote',()=>{const [b]=demo();prt(b,'OIL-5W30',{remarks:'Customer brought own filter'});const p=tx(b,'#panelBody .line-remark');b.click('[data-action="preview-quote"]');return p==='Customer brought own filter'&&tx(b,'#docBody .qd-remark')==='Customer brought own filter';});
+T('Both lists end with "Others (not in the list)"',()=>{const [b]=demo();b.click('[data-action="add-part"]');const p=[...b.F('sku').options].pop().textContent;b.click('[data-action="close-modal"]');b.click('[data-action="add-labor"]');const l=[...b.F('service').options].pop().textContent;b.click('[data-action="close-modal"]');return p==='Others (not in the list)'&&l==='Others (not in the list)';});
+T('Case O: an Others part, 2 × $15, no cost: no stock, not on the list, profit waits for a cost',()=>{const [b,id]=demo();const inv=b.db().inventory.length;prt(b,'__custom',{name:'Wiper blade',qty:'2',price:'15'});const it=b.order(id).items[0];
+  return it.other===true&&it.sku===''&&it.price===15&&it.cost===0&&b.db().inventory.length===inv&&tx(b,'#panelBody .line small').startsWith('Part · other')&&b.toast().includes('This part has no cost yet, so the job’s profit will not show until it has one.')&&tx(b,'#panelBody .totals [data-cost]').includes('Profit not available yet: 1 part line has no cost')&&tx(b,'#panelBody .totals .grand')==='Total$30';});
+T('An Others part holds no stock when the quote is approved',()=>{const [b,id]=demo();prt(b,'__custom',{name:'Wiper blade',qty:'2',price:'15'});const before=JSON.stringify(b.db().inventory);b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');return b.order(id).stage==='in-service'&&JSON.stringify(b.db().inventory)===before;});
+T('An Others labour line reads "Labor · other"',()=>{const [b,id]=demo();lab(b,'__custom',{name:'Polish headlamps',price:'40'});const it=b.order(id).items[0];return it.other===true&&it.price===40&&tx(b,'#panelBody .line small').startsWith('Labor · other');});
+T('Case Z: a $0 price goes in as Needs pricing, and the quote cannot be sent',()=>{const [b,id]=demo();lab(b,'sv1',{price:'0'});const it=b.order(id).items[0];b.click('[data-action="send-quote"]');return it.needsPrice===true&&it.price===0&&b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
+T('An empty price on an Others part is Needs pricing too, and the note says how to give it free',()=>{const [b,id]=demo();b.click('[data-action="add-part"]');const note=tx(b,'#modalBody');b.set('sku','__custom');b.set('name','Bulb');b.submit();
+  return note.includes('Leave it empty if you don’t know the price yet. To give it free, add it at its price and use Discount.')&&b.order(id).items[0].needsPrice===true;});
+T('Case E (owner: open to all): an advisor sets $100 on a $120 service',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');const id=job(b);lab(b,'sv1',{price:'100'});return b.order(id).items[0].price===100;});
+T('Without "Change prices on a job" the box is read-only and the list price is kept',()=>{const s=app();const db=s.db();db.settings.perms={advisor:{lineprice:false}};const b=app({[DBKEY]:JSON.stringify(db)},{anon:true});b.login('priya.nair','advisor123');const id=job(b);
+  b.click('[data-action="add-labor"]');b.set('service','sv1');const ro=b.F('price').readOnly;b.F('price').value='100';b.submit();const refused=b.modalOpen()&&b.err().startsWith("Your role can't change prices on a job");b.click('[data-action="close-modal"]');lab(b,'sv1');return ro&&refused&&b.order(id).items[0].price===120;});
+T('A technician sees no price or cost box; their picks carry the list price, their Others line needs pricing',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');b.openOrder('WO-1044');b.tab('items');b.click('[data-action="add-part"]');const none=!b.F('price')&&!b.F('cost');b.set('sku','OIL-5W30');b.submit();
+  b.click('[data-action="add-part"]');b.set('sku','__custom');b.set('name','Clip');b.submit();const its=b.order('WO-1044').items.slice(-2);return none&&its[0].price===60&&its[1].needsPrice===true&&its[1].other===true;});
+T('"lineprice" is a permission, on for every role by default',()=>{const b=app();b.setTab('roles');return PERM_KEYS.includes('lineprice')&&b.$$('[data-action="perm-toggle"][data-k="lineprice"]').every(x=>x.checked);});
+T('No script errors',()=>{const [b]=demo();lab(b,'sv1',{price:'110',remarks:'x'});prt(b,'__custom',{name:'Y',price:'5'});b.click('[data-action="preview-quote"]');return b.errs.length===0;});
+}
+
+S('83 Round 5: Add customer: company, phones, chassis no. (item 2)');
+{
+const add=(b,f,more=[])=>{b.go('customers');b.click('#v-customers [data-action="new-customer"]');for(const k in f){if(k==='type')b.set('type',f.type);else b.F(k).value=f[k];}more.forEach(m=>{b.click('#modalForm [data-action="phone-add"]');const ins=b.$$('#modalForm [name="phoneMore"]');ins[ins.length-1].value=m;});b.submit();};
+const base={name:'ABC Logistics Pte Ltd',phone:'9811 0001',plate:'GBA 1 A',model:'Isuzu NPR'};
+T('A company has a company name and a contact person; lists and the quote show "ABC Logistics Pte Ltd (Mr Lim)"',()=>{const b=app();add(b,Object.assign({type:'company',contact:'Mr Lim'},base));const c=b.db().customers.slice(-1)[0];
+  return c.type==='company'&&c.name==='ABC Logistics Pte Ltd'&&c.contact==='Mr Lim'&&b.$('#panelTitle').textContent==='ABC Logistics Pte Ltd (Mr Lim)'&&b.$$('#v-customers .row-card .title').some(t=>t.textContent==='ABC Logistics Pte Ltd (Mr Lim)');});
+T('Choosing Company relabels the name box and shows the contact person',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');const before=b.$('#modalForm [data-contact]').hidden;b.set('type','company');const ok=before&&!b.$('#modalForm [data-contact]').hidden&&b.$('#modalForm [data-namelabel]').textContent==='Company name';b.click('[data-action="close-modal"]');return ok;});
+T('Phones are a list: the first is the main number; search finds the customer by any of them',()=>{const b=app();add(b,base,['9811 0002']);const c=b.db().customers.slice(-1)[0];b.click('[data-action="close-panel"]');b.go('customers');b.$('#custSearch').value='98110002';b.$('#custSearch').dispatchEvent(new b.w.Event('input',{bubbles:true}));
+  return JSON.stringify(c.phones)==='["9811 0001","9811 0002"]'&&b.$$('#v-customers .row-card').length===1&&b.$('#v-customers .row-card .sub').textContent.startsWith('9811 0001');});
+T('Up to 5 numbers: then "Add another number" goes away',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');for(let i=0;i<4;i++)b.click('#modalForm [data-action="phone-add"]');const ok=b.$$('#modalForm .phones input').length===5&&b.$('#modalForm [data-action="phone-add"]').hidden;b.click('[data-action="close-modal"]');return ok;});
+T('Any number that belongs to someone else is refused with today\'s wording',()=>{const b=app();const other=b.db().customers[0];add(b,base,[other.phones[0]]);return b.modalOpen()&&b.err().startsWith('This phone number belongs to '+other.name);});
+T('The same number twice on one customer is refused',()=>{const b=app();add(b,base,['+65 9811 0001']);return b.modalOpen()&&b.err().includes('is in twice');});
+T('Chassis no.: kept in capitals, shown on the car and the job sheet, and found by search',()=>{const b=app();add(b,Object.assign({chassis:'nze141-1234567'},base));const v=b.db().customers.slice(-1)[0].vehicles[0];const shown=b.$('#panelBody').textContent.includes('Chassis NZE141-1234567');
+  b.click('[data-action="close-panel"]');b.go('customers');b.$('#custSearch').value='NZE141';b.$('#custSearch').dispatchEvent(new b.w.Event('input',{bubbles:true}));return v.chassis==='NZE141-1234567'&&shown&&b.$$('#v-customers .row-card').length===1;});
+T('A chassis no. already on another car is refused and named',()=>{const b=app();add(b,Object.assign({chassis:'NZE141-1234567'},base));add(b,{name:'Two',phone:'9811 0009',plate:'GBA 2 B',model:'X',chassis:'NZE141-1234567'});return b.modalOpen()&&b.err()==='Chassis no. NZE141-1234567 is already on GBA 1 A (ABC Logistics Pte Ltd).';});
+T('Only letters, digits and dashes, up to 30',()=>{const b=app();add(b,Object.assign({chassis:'AB#12'},base));return b.modalOpen()&&b.err().startsWith('A chassis no. is letters, digits and dashes');});
+T('Add vehicle and Car details take a chassis no. too',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="add-vehicle"]');b.F('plate').value='CHS 1 A';b.F('model').value='Kia';b.F('chassis').value='KNA-1';b.submit();
+  const v=b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.plate==='CHS 1 A');b.click(`[data-action="veh-edit"][data-id="${v.id}"]`);b.F('chassis').value='kna-2';b.submit();return v.chassis==='KNA-1'&&b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id===v.id).chassis==='KNA-2';});
+T('Edit customer changes the name, company and contact person',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="edit-customer"]');b.set('type','company');b.F('name').value='Lim Transport';b.F('contact').value='Ms Goh';b.submit();const c=b.db().customers.find(x=>x.id==='c3');return c.type==='company'&&c.name==='Lim Transport'&&c.contact==='Ms Goh'&&b.$('#panelTitle').textContent==='Lim Transport (Ms Goh)';});
+T('No script errors',()=>{const b=app();add(b,Object.assign({type:'company',contact:'Mr Lim',chassis:'X-1'},base),['9811 0005']);return b.errs.length===0;});
+}
+
+S('84 Round 5: points: off until set, added at check-in, used at payment (item 2)');
+{
+const {job,tx,pay,points}=R5;
+T('Off and unset by default: a check-in adds nothing and nothing is shown',()=>{const b=app();const p=b.db().settings.points;const id=job(b,{stay:true});b.tab('overview');return p.on===false&&p.perCheckin===null&&p.valueCents===null&&b.db().points.length===0&&!b.$('#panelBody').textContent.includes('Points');});
+T('Turning points on with a value missing is refused',()=>{const b=app();points(b,'10','');return b.modalOpen()&&b.err()==='Set points per check-in and the value of 1 point before turning points on.';});
+T('Settings shows the rule once set: 10 per check-in, 1 point = $0.10',()=>{const b=app();points(b,'10','0.10');const s=b.db().settings.points;return s.on===true&&s.perCheckin===10&&s.valueCents===10&&b.$('#v-settings').textContent.includes('10 per check-in · 1 point = $0.10');});
+T('Each check-in adds 10 points once, with a history line and the toast "10 points added (10 now)"',()=>{const b=app();points(b,'10','0.10');const id=job(b,{stay:true});const rows=b.db().points.filter(x=>x.orderId===id);return rows.length===1&&rows[0].pts===10&&rows[0].kind==='checkin'&&b.toast().endsWith('10 points added (10 now)');});
+T('The job shows "Points: 10 ($1)"; the customer panel shows the balance and history',()=>{const b=app();points(b,'10','0.10');const id=job(b,{stay:true});b.tab('overview');const ov=b.$('#panelBody').textContent.includes('Points10 ($1)');const c=b.order(id).customerId;b.click(`[data-action="open-customer"][data-id="${c}"]`);
+  const t=b.$('#panelBody .pts-table');return ov&&!!t&&t.textContent.includes(id)&&t.textContent.includes('+10');});
+const caseP=()=>{const b=app();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='9';b.submit();points(b,'10','0.10');
+  const id=job(b);const c=b.order(id).customerId;const db=b.db();db.points.push({id:'ptx',customerId:c,orderId:'WO-0',pts:30,kind:'checkin',valueCents:null,by:'s1',at:new Date(Date.now()-86400000).toISOString()});
+  const b2=app({[DBKEY]:JSON.stringify(db)});b2.openOrder(id);b2.tab('items');b2.click('[data-action="add-labor"]');b2.set('service','sv1');b2.set('price','110');b2.submit();return [b2,id,c];};
+T('Case P: 40 points at $0.10 off a $110 service: net $106, GST $9.54, total $115.54, profit $61, balance 0',()=>{const [b,id,c]=caseP();pay(b,{points:'40'});const o=b.order(id);
+  return o.payment.points.pts===40&&o.payment.points.amount===4&&o.payment.net===106&&o.payment.tax===9.54&&o.payment.amount===115.54&&o.payment.taxRate===9&&b.db().points.filter(x=>x.customerId===c).reduce((s,x)=>s+x.pts,0)===0;});
+T('Case P: the paid bill shows "Points used" like the discount line, and profit $61',()=>{const [b,id]=caseP();pay(b,{points:'40'});b.tab('items');const t=tx(b,'#panelBody .totals');b.click('[data-action="preview-quote"]');return t.includes('Points used− $4')&&t.includes('Profit $61')&&tx(b,'#docBody .qd-totals').includes('Points used− $4');});
+T('The payment dialog says what the points do before it saves',()=>{const [b]=caseP();b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');const lab=tx(b,'#modalBody');const box=b.F('points');box.value='40';box.dispatchEvent(new b.w.Event('input',{bubbles:true}));
+  const ok=lab.includes('Use points: 40 available ($4)')&&tx(b,'#payDue')==='$115.54'&&tx(b,'#payPts')==='Points used −$4 · GST $9.54 · Total $115.54';b.click('[data-action="close-modal"]');return ok;});
+T('More than the balance is refused, and nothing is saved',()=>{const [b,id]=caseP();pay(b,{points:'41'});return b.modalOpen()&&b.err()==='Only 40 points are available.'&&!b.order(id).payment;});
+T('More than the bill before GST is refused',()=>{const b=app();points(b,'10','5');const id=job(b);const c=b.order(id).customerId;const db=b.db();db.points.push({id:'pty',customerId:c,orderId:'WO-0',pts:100,kind:'checkin',valueCents:null,by:'s1',at:new Date().toISOString()});
+  const b2=app({[DBKEY]:JSON.stringify(db)});b2.openOrder(id);b2.tab('items');b2.click('[data-action="add-labor"]');b2.set('service','sv1');b2.submit();pay(b2,{points:'30'});return b2.modalOpen()&&b2.err().startsWith('That is more than the bill before GST');});
+T('A later change of the point value never rewrites a paid bill',()=>{const [b,id]=caseP();pay(b,{points:'40'});points(b,'10','1.00');return b.order(id).payment.points.valueCents===10&&b.order(id).payment.amount===115.54;});
+T('No script errors',()=>{const [b]=caseP();pay(b,{points:'10'});return b.errs.length===0;});
+}
+
+S('85 Round 5: Check in: search the customer, take photos (item 3)');
+{
+const {tx}=R5;
+const ci=(b)=>{b.go('orders');b.click('#v-orders [data-action="new-order"]');};
+const q=(b,t)=>{const i=b.$('#mCustQ');i.value=t;i.dispatchEvent(new b.w.Event('input',{bubbles:true}));return b.$$('#mCustHits .hit').map(h=>h.textContent);};
+const fileIn=(b,sel,n)=>{const f=b.$(sel);Object.defineProperty(f,'files',{value:Array.from({length:n},(_,i)=>new b.w.File(['x'],'c'+i+'.jpg',{type:'image/jpeg'})),configurable:true});f.dispatchEvent(new b.w.Event('change',{bubbles:true}));};
+T('The customer is a search box: a name lists "name · phone · plates", and picking fills the vehicle list',()=>{const b=app();const c=b.db().customers.find(x=>x.id==='c5');ci(b);const hits=q(b,c.name.split(' ')[0]);
+  const want=c.name+' · '+c.phones[0]+' · '+c.vehicles.map(v=>v.plate).join(', ');b.click(`#mCustHits [data-pick="c5"]`);const ok=hits.includes(want)&&b.F('customer').value==='c5'&&[...b.F('vehicle').options].some(o=>o.value===c.vehicles[0].id)&&b.$('#mNewCust').style.display==='none';b.click('[data-action="close-modal"]');return ok;});
+T('It finds by any phone number, plate or chassis no.',()=>{const b=app();const c=b.db().customers.find(x=>x.id==='c5');ci(b);const byPhone=q(b,c.phones[0].replace(/\D/g,'')).some(t=>t.startsWith(c.name));const byPlate=q(b,c.vehicles[0].plate.toLowerCase().replace(/\s/g,'')).some(t=>t.startsWith(c.name));b.click('[data-action="close-modal"]');return byPhone&&byPlate;});
+T('No match: "No customer found" and "Add … as a new customer" fills the name; digits go to Phone',()=>{const b=app();ci(b);const h=q(b,'Zebedee Quux');const none=tx(b,'#mCustHits').includes('No customer found.')&&h.includes('Add “Zebedee Quux” as a new customer')&&h.includes('+ New customer');b.click('#mCustHits [data-typed]');const nm=b.F('cname').value;
+  q(b,'8899 0011');b.click('#mCustHits [data-typed]');const ok=none&&nm==='Zebedee Quux'&&b.F('cphone').value==='8899 0011'&&b.F('customer').value==='__new';b.click('[data-action="close-modal"]');return ok;});
+T('The new-customer part is the same as Add customer: type, name, phones, chassis no.',()=>{const b=app();ci(b);const ok=!!b.F('ctype')&&!!b.F('cname')&&!!b.$('#mNewCust [data-action="phone-add"]')&&!!b.F('chassis');b.click('[data-action="close-modal"]');return ok;});
+T('A new company customer with two numbers and a chassis no. is checked in',()=>{const b=app();ci(b);b.set('ctype','company');b.F('cname').value='Fleet Co';b.F('ccontact').value='Mr Ong';b.F('cphone').value='8899 0021';b.click('#mNewCust [data-action="phone-add"]');b.$('#modalForm [name="cphoneMore"]').value='8899 0022';
+  b.F('plate').value='FLT 1 A';b.F('model').value='Hiace';b.F('chassis').value='kdh-200';b.F('mileage').value='5';b.submit();const c=b.db().customers.slice(-1)[0];return !b.modalOpen()&&c.type==='company'&&c.contact==='Mr Ong'&&c.phones.length===2&&c.vehicles[0].chassis==='KDH-200';});
+T('Photos taken in the check-in form are kept with the job',()=>{const b=app();ci(b);b.F('cname').value='Photo Person';b.F('cphone').value='8899 0031';b.F('plate').value='PHO 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',2);const th=b.$$('#ciThumbs img').length;b.submit();
+  const o=b.db().orders.slice(-1)[0];return th===2&&o.photos.length===2&&o.photos.every(p=>p.kind==='checkin')&&Object.keys(b.photos.recs).length===2&&b.toast().endsWith('with 2 photos');});
+T('The Overview shows them under "Photos at check-in"; one opens large',()=>{const b=app();ci(b);b.F('cname').value='Photo Person';b.F('cphone').value='8899 0032';b.F('plate').value='PHO 2 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();b.tab('overview');
+  const img=b.$('#panelBody .ph-thumb img');b.click('#panelBody [data-action="photo-view"]');return b.$('#panelBody').textContent.includes('Photos at check-in')&&img.getAttribute('src').startsWith('data:image/jpeg')&&!!b.$('#docBody img.ph-big')&&!!b.$('#docBody [data-action="photo-remove"]');});
+T('Take photo on the Overview adds more, up to 8: "Up to 8 photos per job."',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"][data-kind="checkin"]',9);return b.order(id).photos.length===8&&b.toast()==='Only 8 added. Up to 8 photos per job.'&&!b.$('#panelBody [data-action="photo-take"]');});
+T('Remove is allowed while the job is open',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',1);const pid=b.order(id).photos[0].id;b.click('#panelBody [data-action="photo-view"]');b.click('#docBody [data-action="photo-remove"]');return b.order(id).photos.length===0&&!b.photos.recs[pid];});
+T('A full photo store never loses the job: it is checked in, and the toast says why',()=>{const ph=fakePhotos({full:true});const b=app(null,{photos:ph});ci(b);b.F('cname').value='Full Person';b.F('cphone').value='8899 0041';b.F('plate').value='FUL 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();
+  const o=b.db().orders.slice(-1)[0];return o.customerId&&o.photos.length===0&&b.toast().includes('but 1 photo was not kept: the photo space on this device is full.');});
+T('After a reload the photos are still there',()=>{const ph=fakePhotos();const b=app(null,{photos:ph});const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',3);const c=app(b.storage(),{photos:ph});c.openOrder(id);c.tab('overview');return c.$$('#panelBody .ph-thumb img').filter(i=>i.getAttribute('src')).length===3;});
+T('A closed job shows its photos read-only',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',1);b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');b.click('[data-action="add-labor"]');b.set('service','sv1');b.submit();R5.pay(b);b.tab('overview');b.click('#panelBody [data-action="photo-view"]');
+  return b.order(id).stage==='completed'&&!b.$('#panelBody [data-action="photo-take"]')&&!b.$('#docBody [data-action="photo-remove"]')&&b.$$('#panelBody .ph-thumb').length===1;});
+T('No script errors',()=>{const b=app();ci(b);q(b,'tan');q(b,'zz');b.click('[data-action="close-modal"]');return b.errs.length===0;});
+}
+
+S('86 Round 5: Inspection photos, and no change once finished (item 4)');
+{
+const {tx}=R5;
+const insp=(b)=>{const id=R5.job(b,{stay:true});b.click('[data-action="start-insp"]');return id;};
+const set=(b,i,s)=>b.click(`[data-action="insp-set"][data-i="${i}"][data-s="${s}"]`);
+T('Each item has Take photo; up to 3 per item: "Up to 3 photos per item."',()=>{const b=app();const id=insp(b);const n=b.$$('#panelBody [data-action="photo-take"][data-kind="inspection"]').length;b.takePhoto('[data-action="photo-take"][data-i="0"]',4);
+  return n===b.order(id).inspection.length&&b.order(id).photos.filter(p=>p.item===0).length===3&&b.toast()==='Only 3 added. Up to 3 photos per item.'&&b.$$('#panelBody .insp-item')[0].querySelectorAll('.ph-thumb').length===3;});
+T('Attention or Problem with no photo says "Photo needed"; Good does not',()=>{const b=app();insp(b);b.checkAll();set(b,1,'attention');set(b,2,'problem');const items=b.$$('#panelBody .insp-item');return items[1].textContent.includes('Photo needed')&&items[2].textContent.includes('Photo needed')&&!items[0].textContent.includes('Photo needed');});
+T('Finish is refused until they have one: "2 checked items still need a photo."',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');const id=insp(b);b.checkAll();set(b,1,'attention');set(b,2,'problem');b.click('[data-action="finish-insp"]');return b.order(id).stage==='pre-inspection'&&b.toast()==='2 checked items still need a photo.'&&!b.modalOpen();});
+T('With the photos it finishes, and records when and who',()=>{const b=app();const id=insp(b);b.checkAll();set(b,2,'problem');b.takePhoto('[data-action="photo-take"][data-i="2"]');b.click('[data-action="finish-insp"]');const o=b.order(id);return o.stage==='quotation'&&!!o.inspDoneAt&&o.inspDoneBy==='s1';});
+T('Good items need no photo',()=>{const b=app();const id=insp(b);b.checkAll();b.click('[data-action="finish-insp"]');return b.order(id).stage==='quotation';});
+T('An owner or manager may finish without a photo that cannot be kept, with the reason recorded',()=>{const b=app();const id=insp(b);b.checkAll();set(b,2,'problem');b.click('[data-action="finish-insp"]');const t=b.$('#modalTitle').textContent;b.submit();const needR=b.modalOpen();b.F('reason').value='Tablet photo space is full';b.submit();
+  const o=b.order(id);b.tab('overview');return t==='Photos still needed'&&needR&&o.stage==='quotation'&&o.inspection[2].noPhoto.reason==='Tablet photo space is full'&&b.$('#panelBody').textContent.includes('Finished without a photo on '+o.inspection[2].name+': Tablet photo space is full (Alex Tan)');});
+const done=()=>{const b=app();const id=insp(b);b.checkAll();b.takePhoto('[data-action="photo-take"][data-i="0"]');b.click('[data-action="finish-insp"]');b.tab('inspection');return [b,id];};
+T('Once finished, no status, note or photo can change, by any role',()=>{const [b,id]=done();const before=JSON.stringify(b.order(id).inspection);
+  b.d.body.insertAdjacentHTML('beforeend','<button id="x1" data-action="insp-set" data-i="3" data-s="problem"></button><button id="x2" data-action="photo-take" data-kind="inspection" data-i="3"></button>');b.click('#x1');const t1=b.toast();b.click('#x2');const t2=b.toast();
+  return JSON.stringify(b.order(id).inspection)===before&&t1==="The inspection is finished, so it can't be changed."&&t2===t1&&!b.$('#panelBody .insp-note')&&!b.$('#panelBody [data-action="photo-take"]');});
+T('A photo of a finished inspection cannot be removed; photos and notes stay viewable',()=>{const [b,id]=done();const pid=b.order(id).photos[0].id;b.click('#panelBody [data-action="photo-view"]');const noBtn=!b.$('#docBody [data-action="photo-remove"]');
+  b.d.body.insertAdjacentHTML('beforeend',`<button id="x3" data-action="photo-remove" data-id="${pid}"></button>`);b.click('#x3');return noBtn&&b.order(id).photos.length===1&&b.toast()==="The inspection is finished, so it can't be changed.";});
+T('A stale tab cannot change it: the stored copy is finished',()=>{const b=app();const id=insp(b);b.checkAll();const db=b.db();const so=db.orders.find(o=>o.id===id);so.stage='quotation';so.inspDoneAt=new Date().toISOString();b.w.localStorage.setItem(DBKEY,JSON.stringify(db));
+  set(b,1,'problem');const t=b.toast();const nt=b.$('#panelBody .insp-note');nt.value='late note';nt.dispatchEvent(new b.w.Event('change',{bubbles:true}));return t==="The inspection is finished, so it can't be changed."&&b.order(id).inspection[1].status==='good'&&b.order(id).inspection[1].note==='';});
+T('Quote and items: a finding shows its photo count, which opens them',()=>{const b=app();const id=insp(b);b.checkAll();set(b,2,'problem');b.takePhoto('[data-action="photo-take"][data-i="2"]',2);b.click('[data-action="finish-insp"]');b.tab('items');const btn=b.$('#panelBody [data-action="photo-gallery"]');b.click(btn);return btn.textContent==='2 photos'&&b.$$('#docBody img.ph-big').length===2;});
+T('No script errors',()=>{const [b]=done();b.tab('items');b.tab('overview');return b.errs.length===0;});
+}
+
+S('87 Round 5: Add part from the list, two suppliers, IO number (item 1)');
+{
+const {tx}=R5;
+const open=b=>{b.go('inventory');b.click('[data-action="new-part"]');};
+const type=(b,t)=>{const i=b.F('name');i.value=t;i.dispatchEvent(new b.w.Event('input',{bubbles:true}));return b.$$('#npHits .hit').map(h=>h.textContent);};
+T('Typing lists the parts that match, "name · supplier", plus "+ New part"',()=>{const b=app();open(b);const h=type(b,'  SYNTHETIC  oil');b.click('[data-action="close-modal"]');return h.includes('5W-30 synthetic oil, 4L · Castrol Lubricants SG')&&h.includes('0W-20 synthetic oil, 4L · Castrol Lubricants SG')&&h[h.length-1].startsWith('+ New part');});
+T('Picking one fills it in: SKU read-only, "In stock now: 38", "Stock coming in", Add stock',()=>{const b=app();open(b);type(b,'5w-30');b.click('#npHits [data-pick="OIL-5W30"]');const ok=b.F('sku').value==='OIL-5W30'&&b.F('sku').readOnly&&b.F('price').value==='60'&&b.F('price').disabled&&tx(b,'#npHave').startsWith('In stock now: 38')&&tx(b,'#npStockLabel')==='Stock coming in'&&b.$('#modalSubmit').textContent==='Add stock';b.click('[data-action="close-modal"]');return ok;});
+T('Add stock: 38 + 20 = 58, and the stock history shows +20 with the IO number',()=>{const b=app();open(b);type(b,'5w-30');b.click('#npHits [data-pick="OIL-5W30"]');b.F('stock').value='20';b.F('io').value='INV-88231';b.submit();
+  const m=b.db().movements.slice(-1)[0];b.click('[data-action="inv-tab"][data-tab="history"]');const row=b.$('#v-inventory tbody tr').textContent;return b.part('OIL-5W30').stock===58&&m.qty===20&&m.io==='INV-88231'&&m.type==='receive'&&row.includes('+20')&&row.includes('INV-88231');});
+T('Another supplier makes a new line: new SKU suggested, cost and stock cleared, Add part',()=>{const b=app();open(b);type(b,'5w-30');b.click('#npHits [data-pick="OIL-5W30"]');b.set('supplier','sp2');const ok=b.F('sku').value==='OIL-5W30-2'&&!b.F('sku').readOnly&&b.F('cost').value===''&&b.F('stock').value==='0'&&b.$('#modalSubmit').textContent==='Add part';
+  b.F('cost').value='30';b.F('stock').value='5';b.submit();const two=b.db().inventory.filter(p=>p.name==='5W-30 synthetic oil, 4L');return ok&&two.length===2&&two[1].supplier==='sp2'&&two[1].stock===5&&two[1].cost===30&&b.part('OIL-5W30').stock===38;});
+T('Two lines of one name show their supplier in Inventory and every part picker',()=>{const b=app();open(b);type(b,'5w-30');b.click('#npHits [data-pick="OIL-5W30"]');b.set('supplier','sp2');b.F('cost').value='30';b.submit();const inv=b.$('#v-inventory').textContent.includes('OIL-5W30-2 · AutoParts Hub');
+  b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"]:not([data-low])');const po=[...b.$('#poLines select').options].some(o=>o.textContent.startsWith('5W-30 synthetic oil, 4L · AutoParts Hub'));b.click('[data-action="close-modal"]');
+  const id=R5.job(b);b.click('[data-action="add-part"]');const q=[...b.F('sku').options].some(o=>o.textContent.startsWith('5W-30 synthetic oil, 4L · Castrol Lubricants SG'));b.click('[data-action="close-modal"]');return inv&&po&&q;});
+T('The same name from the same supplier, typed as new, is refused',()=>{const b=app();open(b);b.F('name').value='5W-30 Synthetic oil, 4L';b.F('sku').value='NEW-1';b.F('price').value='60';b.set('supplier','sp1');b.submit();return b.modalOpen()&&b.err()==='You already have this part from this supplier. Pick it from the list to add stock.';});
+T('Opening stock on a new part writes a stock history line with its IO number',()=>{const b=app();open(b);b.F('name').value='Spark plug, iridium';b.F('sku').value='SPK-IR01';b.F('price').value='25';b.F('stock').value='12';b.F('io').value='INV-1';b.submit();const m=b.db().movements.slice(-1)[0];return m.sku==='SPK-IR01'&&m.qty===12&&m.reason==='opening stock'&&m.io==='INV-1';});
+T('Receive takes the IO number from the box beside it: "Received · IO INV-88231"',()=>{const b=app();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.$('#v-inventory [data-io="PO-201"]').value='INV-88231';b.click('[data-action="receive-po"][data-id="PO-201"]');b.click('[data-action="po-toggle-done"]');
+  const po=b.db().purchaseOrders.find(p=>p.id==='PO-201');return po.io==='INV-88231'&&b.db().movements.filter(m=>m.ref==='PO-201').every(m=>m.io==='INV-88231')&&b.$('#v-inventory').textContent.includes('Received · IO INV-88231');});
+T('The IO number is optional: old lines and lines without one show "—"',()=>{const b=app();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('[data-action="receive-po"][data-id="PO-201"]');b.click('[data-action="inv-tab"][data-tab="history"]');return b.db().purchaseOrders.find(p=>p.id==='PO-201').io===''&&b.$$('#v-inventory tbody tr')[0].children[5].textContent==='—';});
+T('No script errors',()=>{const b=app();open(b);type(b,'oil');b.click('[data-action="close-modal"]');return b.errs.length===0;});
+}
+
+S('88 Round 5: Revenue before GST, GST on its own (item 8)');
+{
+const {real,job,pay}=R5;
+const taxed=()=>{const b=real(9);const id=job(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Labor: work';b.F('price').value='100';b.F('cost').value='40';b.submit();pay(b);b.click('[data-action="close-panel"]');return b;};
+const kpi=(b,view,sel,label)=>{b.go(view);const k=b.$$(`#v-${view} ${sel}`).find(e=>e.querySelector('.label').textContent.trim()===label);return k?[k.querySelector('.value').textContent.trim(),(k.querySelector('.foot')||{textContent:''}).textContent.trim()]:null;};
+T('Case R: Reports reads Revenue (before GST) $100 and GST collected $9',()=>{const b=taxed();return kpi(b,'reports','.kpi','Revenue (before GST)')[0]==='$100'&&kpi(b,'reports','.kpi','GST collected')[0]==='$9';});
+T('The dashboard tile and today read $100 before GST, with GST collected $9',()=>{const b=taxed();const t=kpi(b,'dashboard','.stat','Revenue (before GST)'),d=kpi(b,'dashboard','.kpi','Revenue today (before GST)');return t[0]==='$100'&&t[1]==='GST collected $9'&&d[0]==='$100'&&d[1].includes('GST collected $9');});
+T('Margin stays 60% on the same $100',()=>{const b=taxed();return kpi(b,'reports','.kpi','Gross profit')[1]==='Margin 60% (before GST)';});
+T('Tax 0 (the demo): Revenue reads as before, with no GST line',()=>{const b=app();return !!kpi(b,'reports','.kpi','Revenue')&&!kpi(b,'reports','.kpi','GST collected')&&!!kpi(b,'dashboard','.stat','Revenue');});
+T('No script errors',()=>{const b=taxed();b.go('dashboard');b.go('reports');return b.errs.length===0;});
 }
 
 // ============ REPORT ============

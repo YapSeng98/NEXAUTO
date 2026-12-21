@@ -21,6 +21,9 @@ erDiagram
   PART ||--o{ STOCK_MOVEMENT : tracked
   CUSTOMER ||--o{ FOLLOW_UP : gets
   WORK_ORDER |o--o{ FOLLOW_UP : creates
+  CUSTOMER ||--o{ POINTS_LINE : earns
+  WORK_ORDER |o--o{ POINTS_LINE : "adds or uses"
+  WORK_ORDER ||--o{ PHOTO : "pictured in"
 ```
 
 ## Tables
@@ -40,8 +43,10 @@ erDiagram
 | Field | Type | Notes |
 |---|---|---|
 | id | string, PK | `c1` |
-| name | string | |
-| phone | string, unique | Used to detect duplicates |
+| type | enum | `person` (default) or `company` (since v9) |
+| name | string | The person's name, or the company name |
+| contact | string | Contact person, companies only, optional. Lists and the quote show "ABC Logistics Pte Ltd (Mr Lim)" |
+| phones | string[] | 1 to 5 numbers, kept as typed; `phones[0]` is the main one (lists, panel, quote). Every number on every customer is unique, compared by digits and without the country code. Replaced `phone` in v9 |
 | tier | string | One of `settings.lists.tiers`; a new customer gets the first entry |
 | vehicles | Vehicle[] | Nested in the demo. Its own table in production |
 
@@ -52,6 +57,7 @@ erDiagram
 | customer_id | FK → Customer | |
 | plate | string, unique | Stored in uppercase |
 | model | string | Make, model and year |
+| chassis | string | Chassis no., optional (since v9). Stored in uppercase, letters, digits and dashes, up to 30 (not only 17-character VINs). Unique when set; searchable; shown on the car and the job sheet |
 | color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms. Every car is drawn as the same model, so the paint, plate and photo are what tell cars apart; a swatch colour is shown by name ("Red"), anything else as "Custom colour" |
 | photo | string, optional | A data URL, resized to 360px before saving |
 | service | map, optional | Keyed by service-schedule item: `{at, km, saved, by}` for work done before the car came here or elsewhere, or `{na:true}` for a part this car does not have (a timing chain, say) |
@@ -77,6 +83,8 @@ erDiagram
 | payment | Payment or null | |
 | log | ActivityLog[] | System-written, not editable |
 | remarks | JobNote[] | Written by staff, shared with everyone on the job |
+| photos | `{id, kind, item, by, at}[]` | Refs only (since v9): `kind` is `checkin` (up to 8 a job) or `inspection` (`item` = checklist index, up to 3 an item). The pictures are in the device's photo store (see Photo) |
+| inspDoneAt, inspDoneBy | datetime, FK → User | Set by Finish inspection (since v9). From then on no status, note or photo of the inspection can change, checked in every save path and against the stored copy (another tab) |
 
 ### Inspection item
 | Field | Type | Notes |
@@ -84,6 +92,7 @@ erDiagram
 | name | string | Copied from `settings.lists.inspection` at check-in, so editing the checklist never alters a job already under way |
 | status | enum | `unchecked`, `good`, `attention`, `problem` |
 | note | string | |
+| noPhoto | `{reason, by, at}`, optional | An Attention or Problem item finished without a photo: an owner or manager gave the reason (since v9) |
 
 ### Order item
 | Field | Type | Notes |
@@ -100,11 +109,17 @@ erDiagram
 | service | FK → Service | Labour only, and only when picked from the price list. A pointer for reporting; the name, price and cost beside it are the copies that count. Absent on free-text labour |
 | needsPrice | boolean | Set when a technician describes work themselves and cannot price it, or when a part with no price yet (price 0) is quoted. Blocks sending the quote, approving the quote or extra work, and taking payment until someone who sees prices sets one. The printed quotation shows "Price to follow" for it and "N items still to price" in place of a total; the jobs list says "Needs pricing". Never set when the line came from the service list, because that already carries a price. Stored only when true on part lines |
 | finding | int | The index of the inspection point this line answers, stamped when the line is raised from a finding. Explicit rather than matched on wording, so renaming the line does not break the link |
+| other | boolean, optional | "Others (not in the list)" (since v9): its own name, price and optional cost; a part has `sku: ""`, takes no stock and is not added to the parts list. Shown as "Part · other" or "Labor · other" |
+| listPrice | money or null | The list price when the line was added (null for Others or an unpriced item). "list $X" shows beside the price when it is above 0 and differs |
+| priceBy, priceAt | FK → User, datetime | Who typed or changed the line's price, and when. A change from the list is also in Activity |
+| remarks | string | Up to 200 characters, shown under the line and on the printed quote |
 
 ### Payment
 | Field | Type | Notes |
 |---|---|---|
 | amount | money | Total at the time of payment |
+| net, tax, taxRate | money, money, percent | As charged (since v9). Paid bills keep their tax rate, so a later rate change does not rewrite them. For a bill paid before v9 the upgrade works the rate out from what was paid (305.20 on 280 net is 9%), or takes the workshop's rate if it can't; the demo's paid jobs get 0 |
+| points | `{pts, valueCents, amount}`, optional | Points used on this bill and the point value then. `amount` lowers the amount before tax, like the discount |
 | method | string | One of `settings.lists.payment` |
 | settled | boolean | Whether the money has actually arrived. Absent on records created before this existed, which count as settled |
 | settled_at | datetime | When it was confirmed received |
@@ -189,6 +204,7 @@ and because of that, removing one is a plain delete here rather than the
 | supplier_id | FK → Supplier | |
 | status | enum | `ordered`, `received` |
 | items | `{sku, qty, cost}[]` | Duplicate SKUs are merged |
+| io | string | The supplier's invoice (IO) number, optional, typed beside Receive (since v9) |
 | created_at, received_at | datetime | |
 
 ### Stock movement
@@ -199,7 +215,8 @@ and because of that, removing one is a plain delete here rather than the
 | qty | int | Positive = in, negative = out |
 | type | enum | `receive`, `sale`, `adjust` |
 | ref | string | Work order or PO number |
-| reason | string | For adjustments; one of `settings.lists.adjustReasons` |
+| reason | string | For adjustments, one of `settings.lists.adjustReasons`; `opening stock` or `stock in` for stock added in Inventory → Add part |
+| io | string | Supplier invoice (IO) number, optional, ≤40 characters (since v9). Older rows have none and show "—" |
 | by | FK → User | |
 | at | datetime | |
 
@@ -215,13 +232,29 @@ and because of that, removing one is a plain delete here rather than the
 | source_order_id | FK → Work order, nullable | |
 | status | enum | `open`, `done` |
 
+### Points line (since v9)
+| Field | Type | Notes |
+|---|---|---|
+| id | string, PK | `pt…` |
+| customerId | FK → Customer | |
+| orderId | FK → Work order | At most one `checkin` and one `claim` line per job |
+| pts | int, not 0 | + at check-in, − when used |
+| kind | enum | `checkin`, `claim` |
+| valueCents | int or null | The point value at the time (claims only) |
+| by, at | FK → User, datetime | |
+
+Stored as `DB.points`. The balance is the sum of a customer's lines, never a stored total.
+
+### Photo (since v9, on the device)
+Kept in IndexedDB (`nexauto_photos` plus the copy's suffix, store `photos`), never in localStorage: `{id, orderId, kind, item, blob, w, h, bytes, by, at, synced:false}`. Longest side 1024 px, JPEG 0.7, then 0.55; refused above 400 KB. The job holds only the ids. Photos are not in any export or backup: they live on that device and browser until the online database is connected. Create workshop, Load the demo, Clear and Reset empty the store; at load, photos older than 10 minutes whose job is not in the workshop are removed.
+
 ## Data rules
 
 1. **Price snapshot.** Order items copy price and cost when added, so history never changes when a part's price does.
 2. **Derived money.** Subtotal, total, profit and margin are calculated from the lines, never stored.
 3. **Stock ledger.** Every change to `Part.stock` writes a `StockMovement`.
 4. **Soft delete.** Users are deactivated, not deleted.
-5. **Uniqueness.** Customer phone, vehicle plate, part SKU, and active user name must each be unique.
+5. **Uniqueness.** Every customer phone number (by digits), vehicle plate, chassis no. (when set), part SKU, and active user name must each be unique. One part name may come from two suppliers: each is its own line (SKU), with its own stock and cost; the same name from the same supplier is refused.
 6. **Sequential IDs.** Work order and PO numbers come from counters that survive reloads.
 7. **Checklist snapshot.** A job copies the inspection checklist when it is created, for the same reason item prices are copied: editing the template must not rewrite history.
 8. **Unpriced lines block the quote.** Anything flagged `needsPrice` stops `doSendQuote`, so a customer never receives a quote with a zero line in it.
@@ -233,6 +266,8 @@ and because of that, removing one is a plain delete here rather than the
 11. **Profit is worked out before tax.** `totals()` returns `net` (subtotal less
     discount) and `total` (`net` plus tax). Margin and profit use `net` — the tax
     was never the shop's money.
+13. **Revenue is before tax (since v9).** Revenue on the dashboard, trend, team and Reports is `net` (after discount and points, before GST); "GST collected" is shown on its own when the shop charges tax. With tax 0 nothing changes.
+14. **Points** lower `net` before tax, like the discount, and do not count against the advisor's discount cap. Nothing is added or used unless `settings.points.on` and both values are set.
 12. **Revenue means money received.** Anything with `payment.settled === false` is excluded from the dashboard and every report until it is confirmed. A missing `settled` counts as settled.
 11. **A new workshop is a different shape of the same object.** `blankShop()` builds one with a single owner, no jobs or customers, counters from 1001, and optionally the sample catalogue at zero stock.
 12. **Service life is derived, never stored.** The share used is worked out on every view from the jobs, their mileage and dates, the schedule and the car's own records. Changing the schedule changes every car at once.
@@ -249,6 +284,7 @@ different workshop without edits:
 | shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed on the quotation and health report. `quoteTerms` and `reportNote` fall back to `DEFAULT_PAPERWORK` until the shop writes its own; blank leaves them off |
 | numbering | `{order, po}`, optional | Prefixes for job and purchase-order numbers, up to 8 letters, digits, dashes or slashes. Falls back to `DEFAULT_NUMBERING` (`WO-`, `PO-`). The next numbers are `nextWO` and `nextPO` |
 | money | `{currency, taxLabel, taxRate, dialCode}` | Falls back to `DEFAULT_MONEY`. `dialCode` (since v0.31.4, optional, default `+65`) is the workshop's own country code: a phone number matches with or without it |
+| points | `{on, perCheckin, valueCents}` | Since v9. Off and unset by default (`{on:false, perCheckin:null, valueCents:null}`); Settings → Money and quotes refuses "on" while either value is empty. Needs `config` |
 | ownShop | boolean, optional | Set by Create your workshop (since v0.31.4). Such a workshop is never treated as the demo, even if a demo username and password work in it. Absent in the demo and in workshops made before it |
 | lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Each an ordered array of strings, each editable in Settings → Lists. `followUps` are the reasons offered when a follow-up is added by hand |
 | services | Service[] | The labour price list. An empty array is a real answer |
@@ -264,11 +300,24 @@ constants are only the starting values. In Supabase they become the
 
 ## Storage (demo)
 
-Everything is saved as one JSON object in browser storage under `nexauto_demo_v8`.
+Everything is saved as one JSON object in browser storage under `nexauto_demo_v9`
+(plus `_uat` or `_dev` in those copies). Photos are not in it: they are in IndexedDB.
 The session, sign-in lockouts and the optional AI key live under their own keys —
-see [ARCHITECTURE.md](ARCHITECTURE.md). **Changing the shape of the data means
-bumping both `KEY` and `DB.v`**, which reseeds; leaving them alone means
-returning visitors silently keep the old shape.
+see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Changing the shape upgrades in place, it never reseeds (since v9).** On load the
+app reads the v9 key; if it is missing it reads the v8 key, runs `upgrade8to9`
+and saves the result under v9. `upgrade8to9` works on a copy and only fills what
+is missing (`phones` from `phone`, `type`, `contact`, `chassis`, `settings.points`,
+`DB.points`, `photos`), so running it twice changes nothing; it never touches
+items, prices, discounts, payments, stock or movements. It also runs on every v9
+load. The v8 copy is left untouched as the rollback copy for the round-4 build;
+changes made on v9 are not carried back. If the v9 save fails (storage full), the
+upgraded data stays in memory and the message says the old copy uses space; an owner
+can remove it in Settings → General, which writes the v9 copy and reads it back before
+the old copy goes (and puts it back if that fails). A v9 copy that cannot be read falls
+back to the old copy, with a notice.
+Only when neither key holds data is the demo built.
 
 ## Production changes
 
@@ -294,6 +343,7 @@ code runs a different shop by changing only this object.
 | numbering | `{order, po}` | Prefixes for new job and PO numbers |
 | areaWords | `[area, word[]][]` | The words that put things in each area of the car view |
 | money | `{currency, taxLabel, taxRate, dialCode}` | `taxRate` is a percentage and defaults to **0**, which removes the tax line entirely. `dialCode` is the country code phone numbers are matched with, `+65` unless set |
+| points | `{on, perCheckin, valueCents}` | Points per check-in and the value of 1 point in cents; off and unset until the shop sets both |
 | services | `[{id, name, price, cost}]` | The labour price list. An **empty array is a real answer** — unlike the other lists it does not fall back to the defaults, because a shop is allowed to sell no fixed services |
 | lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Falls back to the defaults when empty |
 | timings | numbers | Includes `discountCap` (percent an advisor may give) and `quoteValidDays` |

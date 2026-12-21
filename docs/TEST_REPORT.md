@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 1009 of 1009 checks passed.**
+**Result: 1112 of 1112 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -88,6 +88,26 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Search, country code and Add part wording | 7 | 7 |
 | Totals with lines to price, and like-for-like profit | 16 | 16 |
 | New workshop services start with no price | 13 | 13 |
+| Round 5: a v8 workshop upgrades to v9 in place | 21 | 21 |
+| Round 5: Add part and Add labor: price, remarks, Others | 19 | 19 |
+| Round 5: Add customer: company, phones, chassis no. | 12 | 12 |
+| Round 5: points | 12 | 12 |
+| Round 5: check in: search the customer, take photos | 13 | 13 |
+| Round 5: inspection photos, and no change once finished | 11 | 11 |
+| Round 5: Add part from the list, two suppliers, IO number | 10 | 10 |
+| Round 5: revenue before GST, GST on its own | 5 | 5 |
+
+## Round 5 (owner's list of 18 December)
+
+103 new checks in sections 81 to 88; 1112 in all (11 added after review: storage full with the old copy, its guarded removal, a v9 copy that cannot be read, the test photo store, old bills keeping their tax rate, and a failed removal that keeps the last good save; each fails on the build before its fix). On the round 4 build
+(acf8afc3) 80 of them fail and 12 pass (what must not move: the demo with tax 0, Good items
+needing no photo, a v8 workshop's items, stock and totals). A v8 workshop saved by acf8afc3
+through its own forms (tests/fixtures/v8-acf8afc3.json, tax 9%) opens on v9 with the same items,
+payments, stock and totals, and its v8 copy is left byte for byte. Photos use a stand-in store
+in the test browser (it has no IndexedDB or camera); the real store was checked once in headless
+Chrome. Existing checks changed only where the round changes behaviour: a photo before
+finishing an inspection with a Problem item, the phones list, the v9 key, "Others (not in the
+list)", and revenue before GST.
 
 ## Money follow-up, fourth pass
 

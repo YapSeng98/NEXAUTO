@@ -25,7 +25,7 @@ flowchart LR
 
 ## Moving a change along
 
-1. **Development.** Commit to `dev` and push. GitHub runs the 1009 tests and, if
+1. **Development.** Commit to `dev` and push. GitHub runs the 1112 tests and, if
    they pass, publishes the development copy. Nothing else changes.
 2. **To UAT.** When the change is ready in development: on GitHub, **Pull
    requests → New pull request**, base `uat`, compare `dev`. The tests run on the
@@ -56,7 +56,7 @@ take minutes, and the fix is tested and reviewed like everything else.
 All three copies share one web address, so they share one browser storage. The
 app works out which copy it is from its address (`/dev/`, `/uat/`, or neither)
 and keeps its demo data, its sign-in and its sign-in lockouts under its own
-names: `nexauto_demo_v8_dev`, `nexauto_demo_v8_uat` and `nexauto_demo_v8` for
+names: `nexauto_demo_v9_dev`, `nexauto_demo_v9_uat` and `nexauto_demo_v9` for
 production. Testing in UAT never touches production, and signing in to one copy
 does not sign you in to another. Only the light or dark theme is shared, because
 it is the person's choice, not the copy's.

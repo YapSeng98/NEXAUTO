@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   U["Browser"] --> APP["index.html<br/>UI + logic + auth"]
-  APP --> LS[("Browser storage<br/>nexauto_demo_v8")]
+  APP --> LS[("Browser storage<br/>nexauto_demo_v9")]
   APP -. "optional, visitor's own key" .-> AI["Anthropic API"]
   APP -. "SRI-pinned" .-> CDN["Chart.js"]
   APP -. "SRI-pinned, fetched on first visit to Car view" .-> TJS["three.js r149"]
@@ -84,7 +84,9 @@ all three copies share one web address and so one browser storage — see
 
 | Key | Holds | Survives |
 |---|---|---|
-| `nexauto_demo_v8` | The entire database: staff, customers, orders, parts, movements, settings | Until the seed version changes |
+| `nexauto_demo_v9` | The entire database: staff, customers, orders, parts, movements, points, settings | Upgraded in place when the shape changes, never reseeded |
+| `nexauto_demo_v8` | The round-4 copy, read once and upgraded to v9, then left untouched as the rollback copy | Until removed in a later round |
+| IndexedDB `nexauto_photos` | Check-in and inspection photos (1024 px JPEG, ≤400 KB each); jobs keep only their ids | Until removed, the workshop is replaced, or the browser's data is cleared |
 | `nexauto_session` | `{userId, at, remember}` — in `localStorage` if "keep me signed in", else `sessionStorage` | 12 hours by default, configurable |
 | `nexauto_lockouts` | Failed sign-in counters per username | Until cleared or expired |
 | `nexauto_ai_key` | The visitor's own Anthropic key, if they added one | Until disconnected |
