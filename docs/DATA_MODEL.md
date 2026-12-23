@@ -45,8 +45,8 @@ erDiagram
 | id | string, PK | `c1` |
 | type | enum | `person` (default) or `company` (since v9) |
 | name | string | The person's name, or the company name |
-| contact | string | Contact person, companies only, optional. Lists and the quote show "ABC Logistics Pte Ltd (Mr Lim)" |
-| phones | string[] | 1 to 5 numbers, kept as typed; `phones[0]` is the main one (lists, panel, quote). Every number on every customer is unique, compared by digits and without the country code. Replaced `phone` in v9 |
+| contacts | `{name, phone}[]` | Since v10 (round 6, owner answer E). 1 to 5 people who bring the car: a family, a company's drivers. `contacts[0]` is the main one (lists, panel, quote, Send quote). A person's first contact has no name (it is the customer); a company's first contact name is its contact person, shown as "ABC Logistics Pte Ltd (Mr Lim)". Every contact needs a phone, kept as typed; one number can't be on the same customer twice. The same number on two customers is allowed with a warning (press Save again), compared by digits and without the country code. Check-in and the customer list find the customer by any contact's name or number. Replaced `phones` and `contact` (v9), which replaced `phone` (v8) |
+| address | string | Optional, up to 200 characters, `""` when none (round 6 fixes, owner 2026-12-23). Printed under the name on the receipt or invoice; a tax invoice over $1,000 incl. GST with none warns on screen (IRAS). Added as `""` by the v10 upgrade to every customer without one; one already there is kept. Not shown or asked for while `INVOICE_RULES.custAddress` is off, and never removed |
 | tier | string | One of `settings.lists.tiers`; a new customer gets the first entry |
 | vehicles | Vehicle[] | Nested in the demo. Its own table in production |
 
@@ -57,7 +57,7 @@ erDiagram
 | customer_id | FK → Customer | |
 | plate | string, unique | Stored in uppercase |
 | model | string | Make, model and year |
-| chassis | string | Chassis no., optional (since v9). Stored in uppercase, letters, digits and dashes, up to 30 (not only 17-character VINs). Unique when set; searchable; shown on the car and the job sheet |
+| chassis | string | Chassis no., optional (since v9). Stored in uppercase, letters, digits and dashes, up to 30 (not only 17-character VINs). Unique when set, compared without spaces and dashes (round 6); searchable; shown on the car and the job sheet |
 | color | string, optional | Paint colour as `#RRGGBB`, for the 3D car. Can be suggested from the photo, which the user confirms. Every car is drawn as the same model, so the paint, plate and photo are what tell cars apart; a swatch colour is shown by name ("Red"), anything else as "Custom colour" |
 | photo | string, optional | A data URL, resized to 360px before saving |
 | service | map, optional | Keyed by service-schedule item: `{at, km, saved, by}` for work done before the car came here or elsewhere, or `{na:true}` for a part this car does not have (a timing chain, say) |
@@ -72,6 +72,7 @@ erDiagram
 | technician_id | FK → User | Must be an active technician |
 | stage | enum | `reception`, `pre-inspection`, `quotation`, `in-service`, `awaiting-payment`, `completed`, `declined` |
 | quote_status | enum | `draft`, `sent`, `approved`, `rejected` |
+| quoteSentAt, quoteSentBy, quoteSentVia | datetime, FK → User, string, optional | Set by Send quote (round 6): when, who, and how ("on WhatsApp to 9123 4567", "as a printed or PDF copy", "in person or by phone"). The quote is valid for `quoteValidDays` from `quoteSentAt` (older jobs: from `stage_since`); a sent quote past that shows "Expired on …", and approving it asks first |
 | mileage | int | Can't be lower than the vehicle's last recorded mileage |
 | complaint | string | |
 | discount | money | ≤ subtotal. Advisors ≤ 10% |
@@ -119,6 +120,7 @@ erDiagram
 |---|---|---|
 | amount | money | Total at the time of payment |
 | net, tax, taxRate | money, money, percent | As charged (since v9). Paid bills keep their tax rate, so a later rate change does not rewrite them. For a bill paid before v9 the upgrade works the rate out from what was paid (305.20 on 280 net is 9%), or takes the workshop's rate if it can't; the demo's paid jobs get 0 |
+| taxLabel, gstNo | string, string | As at payment (round 6 fixes, K): the tax name ("GST") and the workshop's GST registration no. (`""` if none was set). The receipt prints these, not today's settings. A bill paid before they were kept has neither and reads today's. A `gstNo` of `""` counts as not set and reads today's too, so once the number is set that bill prints as a tax invoice with it (Accountant ruling 2026-12-23); a stored number always wins, and nothing is written back to the bill. "Tax invoice" only when the bill's rate is above 0 and its `gstNo` (or today's, if not kept or `""`) is filled |
 | points | `{pts, valueCents, amount}`, optional | Points used on this bill and the point value then. `amount` lowers the amount before tax, like the discount |
 | method | string | One of `settings.lists.payment` |
 | settled | boolean | Whether the money has actually arrived. Absent on records created before this existed, which count as settled |
@@ -148,7 +150,8 @@ erDiagram
 | category | string | One of `settings.lists.categories` |
 | stock | int | On hand |
 | reserved | int | Held for approved open jobs |
-| reorder | int | Low stock when available ≤ reorder |
+| reorder | int | Low stock when available ≤ reorder, once the part has been counted |
+| counted | boolean, optional | Round 6 (QA #11): set by Adjust stock and by Add part (its opening stock is a count). A part also counts as counted once it has stock, a reservation or any stock movement. Until then it shows "Not counted yet", never "Reorder", and Insights suggests nothing for it |
 | cost | money | Owners and managers only. 0 means no cost yet: shown as "No cost yet", and a purchase order line for it is not counted as free. Saving a price without a cost is allowed, with a warning that profit on jobs with the part will not show until it has one |
 | price | money | Selling price. 0 means no price yet (a new workshop's basic parts list starts this way): shown as "No price yet", and quoting the part adds a `needsPrice` line |
 | supplier | FK → Supplier | |
@@ -281,9 +284,9 @@ different workshop without edits:
 |---|---|---|
 | appName | string | Shown on sign-in, in the sidebar and in the browser tab |
 | color | string or null | Brand colour; every other shade is derived from it |
-| shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed on the quotation and health report. `quoteTerms` and `reportNote` fall back to `DEFAULT_PAPERWORK` until the shop writes its own; blank leaves them off |
+| shop | `{address, phone, regNo, quoteTerms, reportNote}` | Printed on the quotation and health report. `regNo` is the business registration no. (UEN), printed as typed; the GST no. is `money.gstNo`. `quoteTerms` and `reportNote` fall back to `DEFAULT_PAPERWORK` until the shop writes its own; blank leaves them off |
 | numbering | `{order, po}`, optional | Prefixes for job and purchase-order numbers, up to 8 letters, digits, dashes or slashes. Falls back to `DEFAULT_NUMBERING` (`WO-`, `PO-`). The next numbers are `nextWO` and `nextPO` |
-| money | `{currency, taxLabel, taxRate, dialCode}` | Falls back to `DEFAULT_MONEY`. `dialCode` (since v0.31.4, optional, default `+65`) is the workshop's own country code: a phone number matches with or without it |
+| money | `{currency, taxLabel, taxRate, dialCode, gstNo}` | Falls back to `DEFAULT_MONEY`. `dialCode` (since v0.31.4, optional, default `+65`) is the workshop's own country code: a phone number matches with or without it. `gstNo` (round 6 fixes, optional, up to 20 characters): the GST registration no.; Money and quotes refuses a `taxRate` above 0 while it is empty. A workshop that already charged tax before keeps its rate; its bills print as receipts until the number is set, then as tax invoices, bills paid before included |
 | points | `{on, perCheckin, valueCents}` | Since v9. Off and unset by default (`{on:false, perCheckin:null, valueCents:null}`); Settings → Money and quotes refuses "on" while either value is empty. Needs `config` |
 | ownShop | boolean, optional | Set by Create your workshop (since v0.31.4). Such a workshop is never treated as the demo, even if a demo username and password work in it. Absent in the demo and in workshops made before it |
 | lists | `{inspection, payment, categories, adjustReasons, tiers, followUps}` | Each an ordered array of strings, each editable in Settings → Lists. `followUps` are the reasons offered when a follow-up is added by hand |
@@ -300,7 +303,7 @@ constants are only the starting values. In Supabase they become the
 
 ## Storage (demo)
 
-Everything is saved as one JSON object in browser storage under `nexauto_demo_v9`
+Everything is saved as one JSON object in browser storage under `nexauto_demo_v10`
 (plus `_uat` or `_dev` in those copies). Photos are not in it: they are in IndexedDB.
 The session, sign-in lockouts and the optional AI key live under their own keys —
 see [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -317,7 +320,21 @@ upgraded data stays in memory and the message says the old copy uses space; an o
 can remove it in Settings → General, which writes the v9 copy and reads it back before
 the old copy goes (and puts it back if that fails). A v9 copy that cannot be read falls
 back to the old copy, with a notice.
-Only when neither key holds data is the demo built.
+
+**v9 → v10 (round 6), the same pattern.** On load the app reads the v10 key; if it is
+missing it reads the v9 key, else the v8 key, runs `upgrade9to10` (which runs
+`upgrade8to9` first) and saves the result under v10. A customer's `phones` become
+`contacts` (`phones[0]` with a company's `contact` as its name), and `phones` and
+`contact` are dropped; every customer gets `address` (`""` when it has none; one already
+there is kept); nothing else changes. It only fills what is missing, so it is
+safe twice and on every v10 load. The v9 and v8 copies are never written: they are the
+rollback copies for the round-5 and round-4 builds. "Remove the old copy" removes both,
+only after the v10 copy is written and read back; if that fails it puts them back and
+never removes the newest save. A v10 copy that cannot be read falls back to the v9 copy
+(else v8), with a notice. Fixture: `tests/fixtures/v9-ad99e12d.json`, a real v9 save made
+by the round-5 build.
+
+Only when no key holds data is the demo built.
 
 ## Production changes
 

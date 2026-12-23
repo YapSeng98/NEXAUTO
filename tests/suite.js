@@ -19,7 +19,7 @@ function fakePhotos(o={}){const recs={};const F={recs,full:!!o.full,
   shrink(file,cb){cb(null,{blob:'data:image/jpeg;base64,AAAA',w:10,h:10,bytes:4});}};return F;}
 function app(storage,opts={}){
   const photos=opts.photos||fakePhotos();
-  const dom=new JSDOM(RAW,{runScripts:'dangerously',url:opts.url||'https://nexauto.test/',beforeParse(w){
+  const dom=new JSDOM(opts.raw||RAW,{runScripts:'dangerously',url:opts.url||'https://nexauto.test/',beforeParse(w){
     w.confirm=()=>true;
     if(!opts.noPhotoStore)w.NEXAUTO_TEST_PHOTOS=photos;
     if(!opts.anon&&!opts.session) w.localStorage.setItem('nexauto_session',session());
@@ -50,6 +50,10 @@ function app(storage,opts={}){
     loginErr(){const e=d.querySelector('#loginError');return e?e.textContent:'';},
     login(u,p,remember=true){d.querySelector('#loginUser').value=u;d.querySelector('#loginPass').value=p;d.querySelector('#loginRemember').checked=remember;d.querySelector('#loginForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));},
     signOut(){A.click('[data-action="sign-out"]');},
+    // Round 6: Send quote opens a choice (WhatsApp, print, Mark as sent); this takes Mark as sent.
+    sendQuote(){A.click('[data-action="send-quote"]');if(A.modalOpen()&&d.querySelector('#modalTitle').textContent==='Send quote')A.submit();},
+    // Round 6 (M3): check-in opens on search; the new-customer form opens on request.
+    newCust(){const b=d.querySelector('#ciNewCust');if(b&&!b.hidden)A.click(b);},
     signIn(id,pw){const u=A.db().staff.find(s=>s.id===id);if(A.authed())A.signOut();A.login(u.username,pw||PW[id]);},
     go(v,f){A.click(`[data-action="goto"][data-view="${v}"]`+(f?`[data-filter="${f}"]`:''));},
     openOrder(id){A.go('orders');const f=A.$('[data-action="order-filter"][data-f="all"]');if(f)A.click(f);A.click(`[data-action="open-order"][data-id="${id}"]`);},
@@ -62,9 +66,18 @@ function app(storage,opts={}){
   };
   return A;
 }
+// Round 6 fixes (G1): a tax rate above 0 needs the workshop's GST registration no.
+// Tests that set a rate through Money and quotes fill one in when the box is there
+// and empty (a build without the box has no rule to meet).
+const GSTNO='M2-1234567-8';
+const gst=b=>{const g=b.F('gstNo');if(g&&!g.value)g.value=GSTNO;};
 // Windows built inside a check are closed when it ends. Ones built at section
 // scope are shared by later checks, so they sit below the mark and survive.
 const OPEN=[];
+// TA: a check that has to wait for the page (real history.back() and its popstate).
+// They run one at a time after the plain checks, then the report is printed.
+const ASYNC=[];
+function TA(name,fn){if(!inShard)return;ASYNC.push({section,name,fn});}
 function T(name,fn){if(!inShard)return;if(process.env.TRACE)console.error('> '+section+' | '+name);const mark=OPEN.length;try{const r=fn();results.push([section,name,r===false?'FAIL':'PASS','']);}catch(e){results.push([section,name,'FAIL',e.message]);}finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
 // A section's shared windows are done with once the next section starts. Left
 // open, every section's window lived to the end of the run and the suite ran
@@ -77,13 +90,13 @@ function S(n){while(OPEN.length){try{OPEN.pop().close();}catch(e){}}section=n;se
 // ============ 1. CHECK-IN ============
 S('1 Check-in');
 {const a=app();
-T('New customer + new vehicle creates order in Reception',()=>{a.click('#v-dashboard [data-action="new-order"]');a.F('cname').value='Lee Mei';a.F('cphone').value='9000 1111';a.F('plate').value='sgp 777 k';a.F('model').value='Honda Fit';a.F('mileage').value='42000';a.submit();return !a.modalOpen()&&a.stage().includes('Reception');});
+T('New customer + new vehicle creates order in Reception',()=>{a.click('#v-dashboard [data-action="new-order"]');a.newCust();a.F('cname').value='Lee Mei';a.F('cphone').value='9000 1111';a.F('plate').value='sgp 777 k';a.F('model').value='Honda Fit';a.F('mileage').value='42000';a.submit();return !a.modalOpen()&&a.stage().includes('Reception');});
 T('Plate saved in uppercase',()=>a.$('#panelTitle').textContent.includes('SGP 777 K'));
 T('Order number increments (WO-1048)',()=>a.stage().includes('WO-1048'));
 T('Activity log records who checked in',()=>a.$('#panelBody').textContent.includes('Checked in by Alex Tan'));
 T('Required fields enforced',()=>{a.click('[data-action="close-panel"]');a.click('#v-orders [data-action="new-order"]');a.submit();const ok=a.modalOpen()&&a.err().length>0;a.click('[data-action="close-modal"]');return ok;});
-T('Duplicate phone for new customer is rejected',()=>{a.click('#v-orders [data-action="new-order"]');a.F('cname').value='Dup';a.F('cphone').value='9123 4567';a.F('plate').value='NEW 1';a.F('model').value='X';a.F('mileage').value='1';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
-T('Duplicate plate for new vehicle is rejected',()=>{a.click('#v-orders [data-action="new-order"]');a.F('cname').value='Dup2';a.F('cphone').value='9555 0000';a.F('plate').value='SGP 4021 A';a.F('model').value='X';a.F('mileage').value='1';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
+T('Duplicate phone for a new customer warns first, and nothing is saved yet',()=>{const n=a.db().customers.length,j=a.db().orders.length;a.click('#v-orders [data-action="new-order"]');a.newCust();a.F('cname').value='Dup';a.F('cphone').value='9123 4567';a.F('plate').value='NEW 1';a.F('model').value='X';a.F('mileage').value='1';a.submit();const ok=a.modalOpen()&&a.err().startsWith('Check: ')&&a.db().customers.length===n&&a.db().orders.length===j;a.click('[data-action="close-modal"]');return ok;});
+T('Duplicate plate for new vehicle is rejected',()=>{a.click('#v-orders [data-action="new-order"]');a.newCust();a.F('cname').value='Dup2';a.F('cphone').value='9555 0000';a.F('plate').value='SGP 4021 A';a.F('model').value='X';a.F('mileage').value='1';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
 T('Same vehicle cannot be checked in twice while a job is open',()=>{a.click('#v-orders [data-action="new-order"]');a.set('customer','c4');a.F('mileage').value='102600';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
 T('Mileage lower than last visit is rejected',()=>{a.click('#v-orders [data-action="new-order"]');a.set('customer','c5');a.F('mileage').value='100';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
 T('Existing customer, existing vehicle, valid mileage works',()=>{a.click('#v-orders [data-action="new-order"]');a.set('customer','c5');a.F('mileage').value='62000';a.submit();return !a.modalOpen()&&a.$('#panelTitle').textContent.includes('SGP 3390 E');});
@@ -107,7 +120,7 @@ T('No script errors',()=>a.errs.length===0);}
 S('3 Quotation');
 {const a=app();
 a.openOrder('WO-1047');a.click('[data-action="start-insp"]');a.checkAll();a.click('[data-action="finish-insp"]');
-T('Cannot send an empty quote',()=>{a.click('[data-action="send-quote"]');return a.order('WO-1047').quoteStatus==='draft'&&a.toast().includes('at least one');});
+T('Cannot send an empty quote',()=>{a.sendQuote();return a.order('WO-1047').quoteStatus==='draft'&&a.toast().includes('at least one');});
 T('Add part from stock copies price and cost',()=>{a.click('[data-action="add-part"]');a.F('sku').value='BRK-PADF1';a.F('qty').value='1';a.submit();const i=a.order('WO-1047').items[0];return i.price===180&&i.cost===80;});
 T('Adding same part twice merges quantity',()=>{a.click('[data-action="add-part"]');a.F('sku').value='BRK-PADF1';a.F('qty').value='1';a.submit();const it=a.order('WO-1047').items;return it.length===1&&it[0].qty===2;});
 T('Zero quantity rejected',()=>{a.click('[data-action="add-part"]');a.F('qty').value='0';a.submit();const ok=a.modalOpen();a.click('[data-action="close-modal"]');return ok;});
@@ -116,9 +129,9 @@ T('Totals are correct (2x180 + 150 = 510)',()=>a.$('#panelBody .grand').textCont
 T('Profit shown to owner (510 - 200 = 310, 61%)',()=>a.$('#panelBody').textContent.includes('Profit $310')&&a.$('#panelBody').textContent.includes('61%'));
 T('Discount cannot exceed subtotal',()=>{a.change(a.$('[data-action="discount"]'),'9999');return a.order('WO-1047').discount===510;});
 T('Owner can give a large discount',()=>{a.change(a.$('[data-action="discount"]'),'200');return a.order('WO-1047').discount===200;});
-T('Send quote sets status Sent',()=>{a.change(a.$('[data-action="discount"]'),'0');a.click('[data-action="send-quote"]');return a.order('WO-1047').quoteStatus==='sent';});
+T('Send quote sets status Sent',()=>{a.change(a.$('[data-action="discount"]'),'0');a.sendQuote();return a.order('WO-1047').quoteStatus==='sent';});
 T('Editing items after sending returns quote to Draft',()=>{a.click('[data-action="add-labor"]');a.set('service','__custom');a.F('name').value='Wash';a.F('price').value='20';a.submit();return a.order('WO-1047').quoteStatus==='draft';});
-T('Changing discount after sending returns quote to Draft',()=>{a.click('[data-action="send-quote"]');a.change(a.$('[data-action="discount"]'),'10');return a.order('WO-1047').quoteStatus==='draft';});
+T('Changing discount after sending returns quote to Draft',()=>{a.sendQuote();a.change(a.$('[data-action="discount"]'),'10');return a.order('WO-1047').quoteStatus==='draft';});
 T('Remove item works and logs its name',()=>{const id=a.order('WO-1047').items[2].id;a.click(`[data-action="remove-item"][data-item="${id}"]`);const o=a.order('WO-1047');return o.items.length===2&&o.log.some(l=>l.x.includes('Wash'));});
 T('No script errors',()=>a.errs.length===0);}
 
@@ -129,7 +142,7 @@ T('Approve reserves parts (brake pads reserved 1)',()=>{a.openOrder('WO-1043');a
 T('Approval blocked when not enough available stock',()=>{
   a.click('[data-action="close-panel"]');a.openOrder('WO-1047');a.click('[data-action="start-insp"]');a.checkAll();a.click('[data-action="finish-insp"]');
   a.click('[data-action="add-part"]');a.F('sku').value='SHK-ABS01';a.F('qty').value='3';a.submit();
-  a.click('[data-action="send-quote"]');a.click('[data-action="approve-quote"]');return a.order('WO-1047').stage==='quotation'&&a.toast().includes('available');});
+  a.sendQuote();a.click('[data-action="approve-quote"]');return a.order('WO-1047').stage==='quotation'&&a.toast().includes('available');});
 T('Warning shown when adding more than available',()=>true);
 T('Receiving a PO makes approval possible',()=>{a.click('[data-action="close-panel"]');a.go('inventory');a.click('[data-action="inv-tab"][data-tab="po"]');a.click('[data-action="receive-po"][data-id="PO-201"]');a.openOrder('WO-1047');a.click('[data-action="approve-quote"]');return a.order('WO-1047').stage==='in-service'&&a.part('SHK-ABS01').reserved===3;});
 T('PO receive writes stock history',()=>a.db().movements.some(m=>m.ref==='PO-201'&&m.type==='receive'));
@@ -152,7 +165,7 @@ T('Next service follow-up created',()=>a.db().opportunities.some(o=>o.sourceOrde
 T('Old open "service due" follow-up for same customer is closed (no duplicates)',()=>{const b=app();b.openOrder('WO-1045');b.click('[data-action="take-payment"]');b.submit();
   b.click('[data-action="close-panel"]');b.click('#v-orders [data-action="new-order"]');b.set('customer','c7');b.F('mileage').value='30000';b.submit();
   const id=b.db().orders.at(-1).id;b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Svc';b.F('price').value='50';b.submit();
-  b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.submit();
+  b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.submit();
   return b.db().opportunities.filter(o=>o.customerId==='c7'&&o.type==='service-due'&&o.status==='open').length===1;});
 T('Cannot take payment on an order with no items',()=>{const b=app();b.openOrder('WO-1045');
   b.tab('items'); const ids=b.order('WO-1045').items.map(i=>i.id); ids.forEach(id=>b.click(`[data-action="remove-item"][data-item="${id}"]`));
@@ -202,7 +215,8 @@ a.signIn('s3');
 T('Advisor: no revenue/profit on dashboard',()=>{a.go('dashboard');return !vis(a.$('.kpi[data-revenue]'))&&vis(a.$('.kpi[data-personal]'));});
 T('Advisor: sees selling price, not cost',()=>{a.openOrder('WO-1043');a.tab('items');const pr=a.$('#panelBody [data-price]'),co=a.$('#panelBody [data-cost]');return vis(pr)&&!vis(co);});
 T('Advisor: discount capped at 10%',()=>{a.change(a.$('[data-action="discount"]'),'100');return a.order('WO-1043').discount===Math.floor(365*0.1);});
-T('Advisor: cannot add parts or change prices',()=>{a.click('[data-action="close-panel"]');a.go('inventory');const addHidden=!vis(a.$('[data-action="new-part"]'));a.click(a.$$('[data-action="adjust-stock"]')[0]);const locked=a.F('price').disabled;a.click('[data-action="close-modal"]');return addHidden&&locked;});
+// Round 6 (QA #8): advisors reach Add part (for stock coming in); a new line on the list stays with owners and managers.
+T('Advisor: reaches Add part for stock in, but cannot change prices',()=>{a.click('[data-action="close-panel"]');a.go('inventory');const addShown=vis(a.$('[data-action="new-part"]'));a.click(a.$$('[data-action="adjust-stock"]')[0]);const locked=a.F('price').disabled;a.click('[data-action="close-modal"]');return addShown&&locked;});
 T('Advisor: price change attempt is ignored even if forced',()=>{a.click('[data-action="adjust-stock"][data-sku="OIL-5W30"]');a.F('price').disabled=false;a.F('price').value='1';a.submit();return a.part('OIL-5W30').price===60;});
 T('Advisor: reports hide shop revenue',()=>{a.go('reports');return !vis(a.$('#v-reports [data-revenue]'));});
 a.signIn('s4');
@@ -400,8 +414,8 @@ T('The job is assigned to the technician who checked it in',()=>{const b=tech();
 T('It appears in the technician\'s own job list',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.set('customer','c6');b.F('mileage').value='52000';b.submit();const o=b.db().orders.find(x=>x.customerId==='c6'&&x.stage==='reception');b.click('[data-action="close-panel"]');b.go('orders');return b.$$('#v-orders [data-action="open-order"]').some(x=>x.dataset.id===o.id);});
 T('An advisor is still recorded on the job',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.set('customer','c6');b.F('mileage').value='52000';b.submit();const o=b.db().orders.find(x=>x.customerId==='c6'&&x.stage==='reception');return !!o.advisorId&&b.db().staff.find(s=>s.id===o.advisorId).role!=='technician';});
 T('The log records the technician checked it in',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.set('customer','c6');b.F('mileage').value='52000';b.submit();return b.$('#panelBody').textContent.includes('Checked in by Marcus Lee');});
-T('Technician can register a brand new customer at check-in',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Walk In';b.F('cphone').value='9444 3210';b.F('plate').value='sgp 99 z';b.F('model').value='Perodua Myvi';b.F('mileage').value='12000';b.submit();const c=b.db().customers.find(x=>x.name==='Walk In');return !b.modalOpen()&&!!c&&b.db().orders.some(o=>o.customerId===c.id);});
-T('Check-in validation still applies to technicians',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Dup Phone';b.F('cphone').value='9123 4567';b.F('plate').value='SGP 1 Z';b.F('model').value='X';b.F('mileage').value='1';b.submit();const ok=b.modalOpen();b.click('[data-action="close-modal"]');return ok;});
+T('Technician can register a brand new customer at check-in',()=>{const b=tech();b.click('#v-dashboard [data-action="new-order"]');b.newCust();b.F('cname').value='Walk In';b.F('cphone').value='9444 3210';b.F('plate').value='sgp 99 z';b.F('model').value='Perodua Myvi';b.F('mileage').value='12000';b.submit();const c=b.db().customers.find(x=>x.name==='Walk In');return !b.modalOpen()&&!!c&&b.db().orders.some(o=>o.customerId===c.id);});
+T('Check-in by a technician warns about a phone already on file, and saves nothing yet',()=>{const b=tech();const n=b.db().customers.length,j=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.newCust();b.F('cname').value='Dup Phone';b.F('cphone').value='9123 4567';b.F('plate').value='SGP 1 Z';b.F('model').value='X';b.F('mileage').value='1';b.submit();const ok=b.modalOpen()&&b.err().startsWith('Check: ')&&b.db().customers.length===n&&b.db().orders.length===j;b.click('[data-action="close-modal"]');return ok;});
 T('Checking in did not grant any other permission',()=>{const b=tech();const r=b.d.documentElement.dataset;return r.canEdit==='0'&&r.canPrice==='0'&&r.canCost==='0'&&r.canPurchase==='0'&&r.canStaff==='0';});
 T('Technician still cannot take payment or edit the quote',()=>{const b=tech();b.openOrder('WO-1044');return !b.$('[data-action="take-payment"]')&&!b.$('[data-action="add-part"]');});
 T('Advisors and owners can still check in',()=>{const b=app();return b.d.documentElement.dataset.canCheckin==='1'&&!!b.$('#v-dashboard [data-action="new-order"]');});
@@ -584,8 +598,8 @@ T('A technician cannot set a price',()=>{const b=tech();toQuote(b);b.click('[dat
 T('An advisor sees the unpriced line and can price it',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.tab('items');return c.$('#panelBody').textContent.includes('Needs pricing')&&!!c.$('[data-action="price-item"]');});
 T('Pricing it clears the flag and sets the amount',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.tab('items');c.click('[data-action="price-item"]');c.F('price').value='240';c.submit();const it=c.order('WO-1047').items[0];return it.price===240&&!it.needsPrice;});
 T('A zero price is rejected',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.tab('items');c.click('[data-action="price-item"]');c.F('price').value='0';c.submit();const ok=c.modalOpen()&&c.err().includes('above zero');c.click('[data-action="close-modal"]');return ok;});
-T('The quote cannot be sent while a line needs pricing',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.click('[data-action="send-quote"]');return c.order('WO-1047').quoteStatus==='draft'&&c.toast().includes('needs a price');});
-T('Once priced the quote sends',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.tab('items');c.click('[data-action="price-item"]');c.F('price').value='240';c.submit();c.click('[data-action="send-quote"]');return c.order('WO-1047').quoteStatus==='sent';});
+T('The quote cannot be sent while a line needs pricing',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.sendQuote();return c.order('WO-1047').quoteStatus==='draft'&&c.toast().includes('needs a price');});
+T('Once priced the quote sends',()=>{const b=tech();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Replace wheel bearing';b.submit();const c=app(b.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.tab('items');c.click('[data-action="price-item"]');c.F('price').value='240';c.submit();c.sendQuote();return c.order('WO-1047').quoteStatus==='sent';});
 T('Adding to a job in service still counts as extra work',()=>{const b=tech();b.openOrder('WO-1044');b.tab('items');b.click('[data-action="add-part"]');b.F('sku').value='WPR-STD01';b.submit();const it=b.order('WO-1044').items.slice(-1)[0];return it.approved===false&&it.by==='s4';});
 T('Technicians still cannot discount or take payment',()=>{const b=tech();toQuote(b);return !b.$('[data-action="discount"]')&&!b.$('[data-action="take-payment"]');});
 T('No script errors',()=>{const b=tech();toQuote(b);return b.errs.length===0;});
@@ -633,7 +647,7 @@ T('A quote that has not gone out is marked as a draft',()=>{const b=adv();b.open
 T('A sent quote can still be reviewed afterwards',()=>{const b=adv();openPreview(b,'WO-1043');return b.$('#docWrap').classList.contains('open')&&doc(b).includes('Quotation WO-1043')&&doc(b).includes('Sent to the customer');});
 T('An approved quote says so',()=>{const b=adv();b.openOrder('WO-1043');b.click('[data-action="approve-quote"]');b.tab('items');b.click('[data-action="preview-quote"]');return doc(b).includes('Approved by the customer');});
 T('It carries the workshop name, so renaming flows through',()=>{const b=app();b.go('settings');b.click('[data-action="app-name"]');b.F('name').value='Ah Seng Motors';b.submit();openPreview(b,'WO-1043');return doc(b).includes('Ah Seng Motors');});
-T('It shows the customer, vehicle and mileage',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const c=b.db().customers.find(x=>x.id===o.customerId);return doc(b).includes(c.name)&&doc(b).includes(c.phones[0])&&doc(b).includes('SGP 4021 A');});
+T('It shows the customer, vehicle and mileage',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const c=b.db().customers.find(x=>x.id===o.customerId);return doc(b).includes(c.name)&&doc(b).includes(c.contacts[0].phone)&&doc(b).includes('SGP 4021 A');});
 T('It lists every quoted line with its amount',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');return o.items.every(i=>doc(b).includes(i.name));});
 T('It shows the total the customer would pay',()=>{const b=adv();openPreview(b,'WO-1043');const o=b.order('WO-1043');const t=b.total(o);return doc(b).includes('$'+t.total.toLocaleString());});
 T('The discount is shown when there is one',()=>{const b=adv();openPreview(b,'WO-1043');return b.order('WO-1043').discount>0&&doc(b).includes('Discount');});
@@ -660,7 +674,7 @@ T('A new payment method shows up when taking payment',()=>{const b=app();addTo(b
 T('A removed payment method disappears',()=>{const b=app();b.setTab('lists');b.click('[data-action="list-remove"][data-k="payment"][data-i="0"]');const gone=b.db().settings.lists.payment;b.openOrder('WO-1045');b.click('[data-action="take-payment"]');const opts=[...b.F('method').options].map(o=>o.value);b.click('[data-action="close-modal"]');return opts.length===gone.length;});
 T('A new part category is offered when adding a part',()=>{const b=app();addTo(b,'categories','Exhaust');b.go('inventory');b.click('[data-action="new-part"]');const ok=[...b.F('category').options].some(o=>o.value==='Exhaust');b.click('[data-action="close-modal"]');return ok;});
 T('A new stock adjustment reason is offered',()=>{const b=app();addTo(b,'adjustReasons','Warranty return');b.go('inventory');b.click('[data-action="adjust-stock"][data-sku="OIL-5W30"]');const ok=[...b.F('reason').options].some(o=>o.value==='Warranty return');b.click('[data-action="close-modal"]');return ok;});
-T('The first tier is what a new customer gets',()=>{const b=app();b.setTab('lists');b.click('[data-action="list-move"][data-k="tiers"][data-i="0"][data-d="1"]');const first=b.db().settings.lists.tiers[0];b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Tier Test';b.F('cphone').value='9000 5555';b.F('plate').value='SGP 55 T';b.F('model').value='Honda Fit';b.F('mileage').value='1000';b.submit();return b.db().customers.find(c=>c.name==='Tier Test').tier===first;});
+T('The first tier is what a new customer gets',()=>{const b=app();b.setTab('lists');b.click('[data-action="list-move"][data-k="tiers"][data-i="0"][data-d="1"]');const first=b.db().settings.lists.tiers[0];b.click('#v-dashboard [data-action="new-order"]');b.newCust();b.F('cname').value='Tier Test';b.F('cphone').value='9000 5555';b.F('plate').value='SGP 55 T';b.F('model').value='Honda Fit';b.F('mileage').value='1000';b.submit();return b.db().customers.find(c=>c.name==='Tier Test').tier===first;});
 
 T('Stalled-job thresholds are editable and take effect',()=>{const b=app();setTiming(b,1,'ageWarn',9);setTiming(b,1,'ageLate',10);b.go('insights');return b.$$('#v-insights [data-action="open-order"]').length===0;});
 T('Tightening them flags more jobs',()=>{const b=app();setTiming(b,1,'ageWarn',1);setTiming(b,1,'ageLate',2);b.go('insights');const tight=b.$$('#v-insights [data-action="open-order"]').length;setTiming(b,1,'ageWarn',5);b.go('insights');return tight>b.$$('#v-insights [data-action="open-order"]').length;});
@@ -737,7 +751,7 @@ const adv=()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');
 const prep=b=>{b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();
   b.click(b.$$('[data-action="insp-set"][data-s="problem"]')[1]);b.takePhoto('[data-action="photo-take"][data-i="1"]');
   b.click('[data-action="finish-insp"]');b.tab('items');};
-const payOff=b=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');
+const payOff=b=>{b.sendQuote();b.click('[data-action="approve-quote"]');
   b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.submit();};
 T('The Add to quote button carries the finding it came from',()=>{const b=adv();prep(b);return b.$('[data-action="add-labor"][data-prefill]').dataset.finding==='1';});
 T('A line added that way is linked, not matched by wording',()=>{const b=adv();prep(b);b.click('[data-action="add-labor"][data-prefill]');b.F('name').value='Skim discs and fit new pads';b.F('price').value='240';b.submit();const it=b.order('WO-1047').items[0];return it.finding===1&&it.name==='Skim discs and fit new pads';});
@@ -946,7 +960,7 @@ T('The line remembers which service it came from',()=>{const b=app();toQuote(b);
 T('An advisor sees the price beside each service',()=>{const a=as('priya.nair','advisor123');toQuote(a);a.click('[data-action="add-labor"]');const txt=[...a.F('service').options].map(o=>o.textContent).join('|');a.click('[data-action="close-modal"]');return txt.includes('$');});
 T('A technician does not',()=>{const t=as('marcus.lee','tech123');toQuote(t);t.click('[data-action="add-labor"]');const txt=[...t.F('service').options].map(o=>o.textContent).join('|');t.click('[data-action="close-modal"]');return !txt.includes('$');});
 T('But their line still carries the shop price',()=>{const t=as('marcus.lee','tech123');toQuote(t);t.click('[data-action="add-labor"]');const sv=t.db().settings.services.find(x=>x.name==='Wheel alignment');t.set('service',sv.id);t.submit();const it=t.order('WO-1047').items[0];return it.price===sv.price&&!it.needsPrice;});
-T('So the quote is no longer held up waiting to be priced',()=>{const t=as('marcus.lee','tech123');toQuote(t);t.click('[data-action="add-labor"]');t.set('service',t.db().settings.services[0].id);t.submit();const c=app(t.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.click('[data-action="send-quote"]');return c.order('WO-1047').quoteStatus==='sent';});
+T('So the quote is no longer held up waiting to be priced',()=>{const t=as('marcus.lee','tech123');toQuote(t);t.click('[data-action="add-labor"]');t.set('service',t.db().settings.services[0].id);t.submit();const c=app(t.storage(),{anon:true});c.login('priya.nair','advisor123');c.openOrder('WO-1047');c.sendQuote();return c.order('WO-1047').quoteStatus==='sent';});
 T('Something else still gives the old free-text box',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Straighten bumper bracket';b.F('price').value='45';b.submit();const it=b.order('WO-1047').items[0];return it.name==='Straighten bumper bracket'&&it.price===45&&!it.service;});
 T('A technician describing their own work still needs pricing',()=>{const t=as('marcus.lee','tech123');toQuote(t);t.click('[data-action="add-labor"]');t.set('service','__custom');t.F('name').value='Odd noise, needs investigation';t.submit();return t.order('WO-1047').items[0].needsPrice===true;});
 T('Repricing a service does not reprice work already quoted',()=>{const b=app();toQuote(b);b.click('[data-action="add-labor"]');const sv=b.db().settings.services.find(x=>x.name==='Wheel alignment');b.set('service',sv.id);b.submit();b.click('[data-action="close-panel"]');b.setTab('lists');b.click(`[data-action="service-edit"][data-id="${sv.id}"]`);b.F('price').value='999';b.submit();return b.order('WO-1047').items[0].price===sv.price;});
@@ -959,7 +973,7 @@ S('46 Money rules the shop sets');
 {
 const gen=b=>{b.setTab('general');};
 const as=(u,p)=>{const c=app(null,{anon:true});c.login(u,p);return c;};
-const setMoney=(b,f)=>{gen(b);b.click('[data-action="money-rules"]');Object.keys(f).forEach(k=>{b.F(k).value=f[k];});b.submit();};
+const setMoney=(b,f)=>{gen(b);b.click('[data-action="money-rules"]');Object.keys(f).forEach(k=>{b.F(k).value=f[k];});if(Number(f.taxRate)>0)gst(b);b.submit();};
 
 T('Tax is off until the shop turns it on',()=>{const b=app();return b.db().settings.money.taxRate===0;});
 T('With no tax the total is what it always was',()=>{const b=app();b.openOrder('WO-1043');b.tab('items');return !b.$('#panelBody').textContent.includes('GST');});
@@ -1010,7 +1024,7 @@ const row=(b,z)=>b.$(`#carSide .car-zone[data-zone="${z}"]`);
 const pick=(b,z)=>b.click(`#carSide .car-zone[data-zone="${z}"]`);
 const mode=(b,m)=>b.click(`[data-action="car-mode"][data-m="${m}"]`);
 const fromJob=(b,id)=>{b.openOrder(id);b.tab('inspection');b.click('#panel [data-action="car-view-job"]');};
-T('It is on the sidebar, and kept off the phone\'s full tab bar',()=>{const b=app();return !!b.$('#sideNav [data-view="car"]')&&!b.$('#bottomNav [data-view="car"]')&&b.$$('#bottomNav button').length===7;});
+T('It is on the sidebar, and kept off the phone\'s full tab bar',()=>{const b=app();return !!b.$('#sideNav [data-view="car"]')&&!b.$('#bottomNav [data-view="car"]')&&b.$$('#bottomNav button').length===5&&!!b.$('#moreSheet [data-view="car"]');});
 T('It opens on a car in the workshop whose inspection has begun',()=>{const b=app();b.go('car');return b.$('.car-top .chip.active').textContent==='Inspection'&&side(b).includes('SGP 2210 C')&&side(b).includes('WO-1046');});
 T('A job\'s inspection tab leads to that job on the car',()=>{const b=app();fromJob(b,'WO-1043');return b.$('#v-car').classList.contains('active')&&side(b).includes('SGP 4021 A')&&b.$('#carCar').value==='v1';});
 T('Each area takes the worst result of its checklist points',()=>{const b=app();fromJob(b,'WO-1043');return row(b,'brakes').dataset.status==='problem'&&row(b,'tyres').dataset.status==='attention'&&row(b,'engine').dataset.status==='good';});
@@ -1237,8 +1251,8 @@ T('Quotation terms are the shop\'s own, and the validity line stays',()=>{const 
 T('Cleared, the terms are left off and only the validity line remains',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('quoteTerms').value='';b.submit();quote(b);return b.$('#docBody .qd-foot').textContent.trim().startsWith('This quotation is valid for');});
 T('The health report carries the shop\'s own note',()=>{const b=app();gen(b);b.click('[data-action="shop-details"]');b.F('reportNote').value='Ask us about our tyre hotel.';b.submit();b.go('car');b.click('[data-action="car-report"]');return b.$('#docBody').textContent.includes('Ask us about our tyre hotel.');});
 T('Until the shop writes its own, the defaults are shown',()=>{const b=app();gen(b);const t=b.$('#v-settings').textContent;return t.includes('Terms on the quotation')&&t.includes('Prices include parts and labour');});
-T('Jobs and purchase orders are numbered the shop\'s way',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('order').value='JOB-';b.F('nextWO').value='5001';b.F('po').value='PO/';b.F('nextPO').value='900';b.submit();const shown=b.$('#v-settings').textContent.includes('JOB-5001');b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();return shown&&b.db().orders.some(o=>o.id==='JOB-5001')&&b.db().nextWO===5002;});
-T('A number already used is skipped, never issued twice',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('nextWO').value='1043';b.submit();b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();const ids=b.db().orders.map(o=>o.id);return new Set(ids).size===ids.length&&!b.modalOpen();});
+T('Jobs and purchase orders are numbered the shop\'s way',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('order').value='JOB-';b.F('nextWO').value='5001';b.F('po').value='PO/';b.F('nextPO').value='900';b.submit();const shown=b.$('#v-settings').textContent.includes('JOB-5001');b.go('orders');b.click('#v-orders [data-action="new-order"]');b.newCust();b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();return shown&&b.db().orders.some(o=>o.id==='JOB-5001')&&b.db().nextWO===5002;});
+T('A number already used is skipped, never issued twice',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('nextWO').value='1043';b.submit();b.go('orders');b.click('#v-orders [data-action="new-order"]');b.newCust();b.F('cname').value='Num Test';b.F('cphone').value='9000 7771';b.F('plate').value='NUM 1';b.F('model').value='Honda Fit';b.F('mileage').value='42000';b.submit();const ids=b.db().orders.map(o=>o.id);return new Set(ids).size===ids.length&&!b.modalOpen();});
 T('A prefix with spaces or symbols is refused',()=>{const b=app();gen(b);b.click('[data-action="numbering"]');b.F('order').value='W O#';b.submit();return b.modalOpen()&&b.err().includes('letters, numbers');});
 T('Only the owner changes the numbering',()=>{const m=as('joanne.lim','manager123');m.go('settings');m.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="numbering"></button>');m.click('#x');return !m.modalOpen()&&m.toast().includes('owner');});
 T('A follow-up can be added by hand from the customer page',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="opp-add"][data-id="c3"]');b.F('text').value='Insurance renewal';b.F('due').value=iso(20);b.submit();const op=b.db().opportunities.find(o=>o.customerId==='c3'&&o.type==='custom');return !b.modalOpen()&&!!op&&op.status==='open'&&b.$('#panelBody').textContent.includes('Insurance renewal');});
@@ -1366,7 +1380,7 @@ T('It keeps the staff, settings, prices, schedule, parts list and suppliers',()=
 T('Stock goes to zero, with nothing held for jobs',()=>{const b=app();clear(b);return b.db().inventory.every(p=>p.stock===0&&p.reserved===0);});
 T('The numbering starts again',()=>{const b=app();clear(b);const d=b.db();return d.nextWO===1001&&d.nextPO===101;});
 T('Every page works with nothing in it',()=>{const b=app();clear(b);['dashboard','orders','inventory','car','customers','reports','insights','settings'].forEach(v=>b.go(v));b.go('dashboard');return b.errs.length===0&&b.$('#v-dashboard').textContent.includes('No cars in the workshop');});
-T('The first job after clearing is WO-1001',()=>{const b=app();clear(b);b.go('orders');b.click('#v-orders [data-action="new-order"]');b.F('cname').value='First Customer';b.F('cphone').value='9000 1234';b.F('plate').value='NEW 1';b.F('model').value='Honda Jazz';b.F('mileage').value='10000';b.submit();const d=b.db();return d.orders.length===1&&d.orders[0].id==='WO-1001';});
+T('The first job after clearing is WO-1001',()=>{const b=app();clear(b);b.go('orders');b.click('#v-orders [data-action="new-order"]');b.newCust();b.F('cname').value='First Customer';b.F('cphone').value='9000 1234';b.F('plate').value='NEW 1';b.F('model').value='Honda Jazz';b.F('mileage').value='10000';b.submit();const d=b.db();return d.orders.length===1&&d.orders[0].id==='WO-1001';});
 T('Cancelling leaves everything as it was',()=>{const b=app();b.w.confirm=()=>false;const n=b.db().orders.length;clear(b);return b.db().orders.length===n&&n>0;});
 T('Only the owner can clear it',()=>{const m=app(null,{anon:true});m.login('joanne.lim','manager123');m.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="clear-data"></button>');m.click('#x');return m.toast().includes('owner')&&m.db().orders.length>0;});
 T('Reset demo data brings the sample workshop back',()=>{const b=app();clear(b);b.setTab('general');b.click('[data-action="reset"]');return b.db().orders.length>200&&b.db().customers.length>0;});
@@ -1392,7 +1406,7 @@ T('Extra spaces do not get it through',()=>{const b=app();addCust(b,{plate:'  Sg
 T('A new plate is accepted and saved in capitals, spaced as typed',()=>{const b=app();addCust(b,{plate:'nxa 9911 z',phone:'9000 7788'});return !b.modalOpen()&&b.db().customers.some(c=>c.vehicles.some(v=>v.plate==='NXA 9911 Z'));});
 T('Add vehicle refuses it with the same words',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c2"]');b.click('#panelBody [data-action="add-vehicle"]');b.F('plate').value='sgp4021a';b.F('model').value='Mazda 2';b.submit();
   const ok=b.modalOpen()&&b.err()===SAID&&b.db().customers.find(c=>c.id==='c2').vehicles.length===1;b.click('[data-action="close-modal"]');return ok;});
-T('New order with a new customer refuses it',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Someone New';b.F('cphone').value='9555 0101';b.F('plate').value='SGP4021A';b.F('model').value='Honda Civic';b.F('mileage').value='1000';b.submit();
+T('New order with a new customer refuses it',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.newCust();b.F('cname').value='Someone New';b.F('cphone').value='9555 0101';b.F('plate').value='SGP4021A';b.F('model').value='Honda Civic';b.F('mileage').value='1000';b.submit();
   const ok=b.modalOpen()&&b.err()===SAID&&b.db().orders.length===n&&!b.db().customers.some(c=>c.name==='Someone New');b.click('[data-action="close-modal"]');return ok;});
 T('New order adding a car to an existing customer refuses it',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.set('customer','c2');b.set('vehicle','__new');b.F('plate').value='sgp 4021a';b.F('model').value='Honda Civic';b.F('mileage').value='1000';b.submit();
   const ok=b.modalOpen()&&b.err()===SAID&&b.db().orders.length===n;b.click('[data-action="close-modal"]');return ok;});
@@ -1404,16 +1418,16 @@ T('No script errors',()=>{const b=app();addCust(b,{plate:'sgp4021a'});b.click('[
 // it is refused, search finds it typed either way, and it is shown as typed.
 S('62 Phone numbers by their digits');
 {
-T('Add customer refuses a number on file typed without the space',()=>{const b=app();const n=b.db().customers.length;addCust(b,{phone:'91234567',plate:'NXA 1001 A'});const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling')&&b.db().customers.length===n;b.click('[data-action="close-modal"]');return ok;});
-T('Or with a dash',()=>{const b=app();addCust(b,{phone:'9123-4567',plate:'NXA 1001 A'});const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');return ok;});
-T('New order with a new customer refuses it too',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.F('cname').value='Someone New';b.F('cphone').value='9123-4567';b.F('plate').value='NXA 1002 B';b.F('model').value='Kia Picanto';b.F('mileage').value='1000';b.submit();
-  const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling')&&b.db().orders.length===n;b.click('[data-action="close-modal"]');return ok;});
+T('Add customer warns first about a number on file typed without the space (round 6: a warning, not a refusal)',()=>{const b=app();const n=b.db().customers.length;addCust(b,{phone:'91234567',plate:'NXA 1001 A'});const ok=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling')&&b.db().customers.length===n;b.click('[data-action="close-modal"]');return ok;});
+T('Or with a dash',()=>{const b=app();addCust(b,{phone:'9123-4567',plate:'NXA 1001 A'});const ok=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling');b.click('[data-action="close-modal"]');return ok;});
+T('Check in with a new customer warns about it too',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.newCust();b.F('cname').value='Someone New';b.F('cphone').value='9123-4567';b.F('plate').value='NXA 1002 B';b.F('model').value='Kia Picanto';b.F('mileage').value='1000';b.submit();
+  const ok=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling')&&b.db().orders.length===n;b.click('[data-action="close-modal"]');return ok;});
 T('A new number is saved and shown exactly as typed',()=>{const b=app();addCust(b,{name:'Dash Person',phone:'8101-1001',plate:'NXA 1003 C'});const c=b.db().customers.find(x=>x.name==='Dash Person');
-  custSearch(b,'Dash Person');return !!c&&c.phones[0]==='8101-1001'&&b.$('#v-customers .row-card .sub').textContent.includes('8101-1001')&&b.$('#panelSub').textContent.includes('8101-1001');});
+  custSearch(b,'Dash Person');return !!c&&c.contacts[0].phone==='8101-1001'&&b.$('#v-customers .row-card .sub').textContent.includes('8101-1001')&&b.$('#panelSub').textContent.includes('8101-1001');});
 T('Search by digits finds a number saved with a space',()=>{const b=app();return custSearch(b,'91234567').includes('c1');});
 T('And a number saved without spaces is found typed with them',()=>{const b=app();addCust(b,{name:'No Space',phone:'81011001',plate:'NXA 1004 D'});const id=b.db().customers.find(x=>x.name==='No Space').id;return custSearch(b,'8101 1001').includes(id)&&custSearch(b,'8101-1001').includes(id);});
 T('A search with no digits never matches every customer',()=>{const b=app();const all=b.db().customers;const ids=custSearch(b,'Tan');
-  const want=all.filter(c=>(c.name+' '+c.phones.join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes('tan')||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes('TAN'))).map(c=>c.id).sort();return ids.length>0&&ids.length<all.length&&JSON.stringify(ids.slice().sort())===JSON.stringify(want);});
+  const want=all.filter(c=>(c.name+' '+c.contacts.map(k=>k.name+' '+k.phone).join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes('tan')||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes('TAN'))).map(c=>c.id).sort();return ids.length>0&&ids.length<all.length&&JSON.stringify(ids.slice().sort())===JSON.stringify(want);});
 T('A plate typed without spaces is found',()=>{const b=app();return custSearch(b,'sgp4021a').includes('c1');});
 T('No script errors',()=>{const b=app();custSearch(b,'9123-4567');custSearch(b,'Tan');return b.errs.length===0;});
 }
@@ -1507,7 +1521,7 @@ S('66 A created workshop is never the demo');
 const fresh=()=>app(null,{anon:true});
 const lookalike=()=>{const b=fresh();b.click('[data-action="setup-shop"]');b.F('shop').value='Look Alike Motors';b.F('owner').value='Alex Tan';b.F('username').value='alex.tan';b.F('password').value='owner123';b.F('confirm').value='owner123';b.submit();return b;};
 const card=b=>{b.setTab('general');return b.$$('#v-settings .card').find(c=>c.querySelector('[data-action="reset"]'));};
-T('A new workshop is marked as created; the demo is not; data version 9 and its key are kept',()=>{const b=fresh();setupShop(b);const d=b.db();const demo=app().db();return d.settings.ownShop===true&&!('ownShop' in demo.settings)&&d.v===9&&demo.v===9&&DBKEY==='nexauto_demo_v9';});
+T('A new workshop is marked as created; the demo is not; data version 10 and its key (round 6)',()=>{const b=fresh();setupShop(b);const d=b.db();const demo=app().db();return d.settings.ownShop===true&&!('ownShop' in demo.settings)&&d.v===10&&demo.v===10&&DBKEY==='nexauto_demo_v10';});
 T('With the demo\'s own sign-in, the sign-in page still shows no demo card, hint or "Demo only"',()=>{const b=lookalike();b.signOut();return b.$('#demoAccounts').hidden===true&&b.$$('#demoAccounts .demo-acc').length===0&&b.$('#loginUser').placeholder==='Your username'&&!/demo/i.test(b.$('.login-foot').textContent);});
 T('And the owner still signs in with it',()=>{const b=lookalike();b.signOut();b.login('alex.tan','owner123');return b.authed()&&b.$('#brandName').textContent==='Look Alike Motors';});
 T('Settings speaks of the workshop\'s data, and Load the demo asks for the name',()=>{const b=lookalike();let asked=0;b.w.confirm=()=>{asked++;return true;};const c=card(b);const h=c.querySelector('h2').textContent,btn=c.querySelector('[data-action="reset"]').textContent;b.click('[data-action="reset"]');
@@ -1617,20 +1631,20 @@ T('So does the parts reading of the car view',()=>{const b=real();b.go('car');b.
 T('And the part picker on a quote',()=>{const b=real();quoteJob(b);b.tab('items');b.click('[data-action="add-part"]');const o=[...b.F('sku').options].filter(x=>x.value!=='__custom').map(x=>x.textContent);b.click('[data-action="close-modal"]');return o.length>0&&o.every(t=>t.endsWith('no price yet'));});
 T('Quoting one makes a line that needs a price, at 0, with the badge and the Set price button',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);const it=b.order(id).items[0];
   return it.type==='part'&&it.sku===SKU&&it.needsPrice===true&&it.price===0&&b.$('#panelBody').textContent.includes('Needs pricing')&&!!b.$('#panelBody [data-action="price-item"]')&&b.toast().includes('no price yet');});
-T('The quote cannot be sent until it has a price',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);b.click('[data-action="send-quote"]');return b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
+T('The quote cannot be sent until it has a price',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);b.sendQuote();return b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
 T('Set price says what a missing cost does, then the quote goes out',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);b.click('#panelBody [data-action="price-item"]');const note=b.$('#modalBody').textContent.includes('no cost in the parts list yet');b.F('price').value='60';b.submit();
-  b.click('[data-action="send-quote"]');const it=b.order(id).items[0];return note&&it.price===60&&!it.needsPrice&&b.order(id).quoteStatus==='sent';});
+  b.sendQuote();const it=b.order(id).items[0];return note&&it.price===60&&!it.needsPrice&&b.order(id).quoteStatus==='sent';});
 T('The customer cannot pay while a part line has no price',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);const st=b.storage();const d=JSON.parse(st[DBKEY]);const o=d.orders.find(x=>x.id===id);o.stage='awaiting-payment';o.quoteStatus='approved';o.items.forEach(i=>i.approved=true);st[DBKEY]=JSON.stringify(d);
   const c=app(noSession(st),{anon:true});c.login('ah.seng','ahseng123');c.openOrder(id);c.click('[data-action="take-payment"]');return !c.modalOpen()&&c.toast()==='A line still needs a price before the customer can pay'&&c.order(id).stage==='awaiting-payment';});
 T('Once the part has a price in the parts list, it is quoted at that price',()=>{const b=real();b.go('inventory');b.click(`[data-action="adjust-stock"][data-sku="${SKU}"]`);const empty=b.F('price').value===''&&b.F('price').placeholder==='No price yet'&&b.F('cost').placeholder==='No cost yet';
   b.F('price').value='58';b.F('cost').value='30';b.submit();const id=quoteJob(b);addPart(b,SKU);const it=b.order(id).items[0];return empty&&it.price===58&&it.cost===30&&!("needsPrice" in it);});
 T('Saving Adjust without a price keeps it unpriced, not free',()=>{const b=real();b.go('inventory');b.click(`[data-action="adjust-stock"][data-sku="${SKU}"]`);b.F('stock').value='4';b.submit();const p=b.part(SKU);return p.stock===4&&p.price===0&&b.$(`#v-inventory [data-sku="${SKU}"]`).closest('tr').querySelector('td[data-price]').textContent==='No price yet';});
 T('A purchase order for them says "No cost yet", not a total of 0',()=>{const b=real();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"]:not([data-low])');b.submit();const amt=b.$('#v-inventory .row-card .amt').textContent;return amt==='No cost yet';});
-T('The Create form speaks of a basic parts list, names only, and never of samples',()=>{const b=fresh();b.click('[data-action="setup-shop"]');const t=b.$('#modalBody').textContent;b.click('[data-action="close-modal"]');return t.includes('Start with a basic parts list (names only; you add your prices and count your stock)')&&!/sample/i.test(t);});
+T('The Create form speaks of a basic parts list, names only, and never of samples',()=>{const b=fresh();b.click('[data-action="setup-shop"]');const t=b.$('#modalBody').textContent;b.click('[data-action="close-modal"]');return t.includes('Start with basic lists: 10 parts, 10 services and 3 suppliers (names only; you add your prices and count your stock)')&&!/sample/i.test(t);});
 T('The demo is unchanged: every part priced, no "No price yet" anywhere',()=>{const b=app();b.go('inventory');const d=b.db();return d.inventory.every(p=>p.price>0&&p.cost>0)&&!b.$('#v-inventory').textContent.includes('No price yet')&&!d.settings.ownShop;});
 T('An empty parts list: adding a part or a purchase order says why instead of failing',()=>{const b=fresh();b.click('[data-action="setup-shop"]');b.F('catalogue').checked=false;b.F('shop').value='Bare Motors';b.F('owner').value='Bare';b.F('username').value='bare';b.F('password').value='bare1234';b.F('confirm').value='bare1234';b.submit();
   quoteJob(b);b.tab('items');b.click('[data-action="add-part"]');const t1=b.toast();const m1=b.modalOpen();b.click('[data-action="close-panel"]');b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"]:not([data-low])');
-  return !m1&&t1==='The parts list is empty. Add the part in Inventory first.'&&!b.modalOpen()&&b.toast()==='The parts list is empty. Add a part first.'&&b.errs.length===0;});
+  return !m1&&t1==='The parts list is empty. Add the part under Stock first.'&&!b.modalOpen()&&b.toast()==='The parts list is empty. Add a part first.'&&b.errs.length===0;});
 T('No script errors',()=>{const b=real();const id=quoteJob(b);addPart(b,SKU);b.go('inventory');return b.errs.length===0&&!!id;});
 }
 
@@ -1643,10 +1657,10 @@ S('72 Phone numbers with or without the country code');
 {
 const money=b=>{b.setTab('general');return b.$$('#v-settings .card').find(c=>c.querySelector('[data-action="money-rules"]'));};
 const setCode=(b,code)=>{money(b);b.click('[data-action="money-rules"]');b.F('dialCode').value=code;b.submit();};
-const textHits=(b,q)=>b.db().customers.filter(c=>(c.name+' '+c.phones.join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes(q.toLowerCase())||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes(q.replace(/\s+/g,'').toUpperCase()))).map(c=>c.id).sort();
+const textHits=(b,q)=>b.db().customers.filter(c=>(c.name+' '+c.contacts.map(k=>k.name+' '+k.phone).join(' ')+' '+c.vehicles.map(v=>v.plate+' '+v.model).join(' ')).toLowerCase().includes(q.toLowerCase())||c.vehicles.some(v=>v.plate.replace(/\s+/g,'').toUpperCase().includes(q.replace(/\s+/g,'').toUpperCase()))).map(c=>c.id).sort();
 T('Settings shows the country code, +65 unless changed',()=>{const b=app();const c=money(b);return [...c.querySelectorAll('.line')].some(l=>l.textContent==='Country code for phone numbers+65');});
-T('"+65 9123 4567" is the customer on file as 9123 4567',()=>{const b=app();addCust(b,{phone:'+65 9123 4567',plate:'NXA 7201 A'});const ok=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');return ok;});
-T('So is "6591234567", and "0065 9123 4567"',()=>{const b=app();addCust(b,{phone:'6591234567',plate:'NXA 7202 B'});const a1=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');addCust(b,{phone:'0065 9123 4567',plate:'NXA 7203 C'});const a2=b.modalOpen()&&b.err().includes('belongs to Tan Wei Ling');b.click('[data-action="close-modal"]');return a1&&a2;});
+T('"+65 9123 4567" is the customer on file as 9123 4567',()=>{const b=app();addCust(b,{phone:'+65 9123 4567',plate:'NXA 7201 A'});const ok=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling');b.click('[data-action="close-modal"]');return ok;});
+T('So is "6591234567", and "0065 9123 4567"',()=>{const b=app();addCust(b,{phone:'6591234567',plate:'NXA 7202 B'});const a1=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling');b.click('[data-action="close-modal"]');addCust(b,{phone:'0065 9123 4567',plate:'NXA 7203 C'});const a2=b.modalOpen()&&b.err().includes('is also on Tan Wei Ling');b.click('[data-action="close-modal"]');return a1&&a2;});
 T('A local number that starts with 65 keeps its digits: 6512 3456 and 1234 56 are different people',()=>{const b=app();addCust(b,{name:'Sixty Five',phone:'6512 3456',plate:'NXA 7204 D'});const one=!b.modalOpen();addCust(b,{name:'Short One',phone:'1234 56',plate:'NXA 7205 E'});return one&&!b.modalOpen()&&b.db().customers.some(c=>c.name==='Short One');});
 T('Search finds the customer typed with the code, with 00, or as one run of digits',()=>{const b=app();return custSearch(b,'+65 9123 4567').includes('c1')&&custSearch(b,'+65 9123').includes('c1')&&custSearch(b,'0065 91234567').includes('c1')&&custSearch(b,'6591234567').includes('c1');});
 T('And a number saved with the code is found without it',()=>{const b=app();addCust(b,{name:'Saved With Code',phone:'+65 8101 1001',plate:'NXA 7206 F'});const id=b.db().customers.find(c=>c.name==='Saved With Code').id;return custSearch(b,'8101 1001').includes(id)&&custSearch(b,'81011001').includes(id);});
@@ -1654,7 +1668,7 @@ T('Short or mixed searches match as text only: "+65", "(9", "1.5", "2020"',()=>{
   return ['+65','(9','1.5','2020'].every(q=>JSON.stringify(custSearch(b,q).slice().sort())===JSON.stringify(textHits(b,q)))&&!custSearch(b,'2020').includes(b.db().customers.find(c=>c.name==='Year Phone').id);});
 T('Five digits or more match across the spaces',()=>{const b=app();addCust(b,{name:'Year Phone',phone:'9202 0123',plate:'NXA 7207 G'});const id=b.db().customers.find(c=>c.name==='Year Phone').id;return custSearch(b,'20201').includes(id);});
 T('A workshop in Malaysia sets +60: +60 12 345 6789 and 012 345 6789 are one number, and +65 is now foreign',()=>{const b=app();setCode(b,'+60');const saved=b.db().settings.money.dialCode==='+60';addCust(b,{name:'Malaysia One',phone:'012 345 6789',plate:'NXA 7208 H'});
-  addCust(b,{name:'Malaysia Two',phone:'+60 12 345 6789',plate:'NXA 7209 J'});const dup=b.modalOpen()&&b.err().includes('belongs to Malaysia One');b.click('[data-action="close-modal"]');
+  addCust(b,{name:'Malaysia Two',phone:'+60 12 345 6789',plate:'NXA 7209 J'});const dup=b.modalOpen()&&b.err().includes('is also on Malaysia One');b.click('[data-action="close-modal"]');
   addCust(b,{name:'Singapore Now Foreign',phone:'+65 9123 4567',plate:'NXA 7210 K'});return saved&&dup&&!b.modalOpen()&&b.db().customers.some(c=>c.name==='Singapore Now Foreign');});
 T('A country code that is not 1 to 4 digits is refused',()=>{const b=app();setCode(b,'abc');const ok=b.modalOpen()&&b.err()==='The country code is 1 to 4 digits, not starting with 0, such as +65.';b.click('[data-action="close-modal"]');return ok&&!b.db().settings.money.dialCode;});
 T('A new workshop starts with +65 stored',()=>{const b=app(null,{anon:true});setupShop(b);return b.db().settings.money.dialCode==='+65';});
@@ -1673,7 +1687,7 @@ const adj=(b,sku,f)=>{b.go('inventory');b.click(`[data-action="adjust-stock"][da
 let n=0;
 const newJob=b=>{n++;addCust(b,{name:'Profit Customer '+n,phone:'9100 '+(1000+n),plate:'SPF '+n+' A'});b.click('#panelFoot [data-action="new-order"]');b.F('mileage').value='1000';b.submit();b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return b.db().orders.slice(-1)[0].id;};
 const addP=(b,sku,q=1)=>{b.click('[data-action="add-part"]');b.F('sku').value=sku;b.F('qty').value=String(q);b.submit();};
-const pay=b=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.F('settled').value='yes';b.submit();b.click('[data-action="close-panel"]');};
+const pay=b=>{b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.F('settled').value='yes';b.submit();b.click('[data-action="close-panel"]');};
 // Oil priced 60 at a cost of 34; brake pads priced 180 with no cost.
 const shop=()=>{const b=fresh();setupShop(b);adj(b,'OIL-5W30',{stock:'10',price:'60',cost:'34'});adj(b,'BRK-PADF1',{stock:'5',price:'180'});return b;};
 const both=()=>{const b=shop();newJob(b);addP(b,'OIL-5W30');pay(b);newJob(b);addP(b,'BRK-PADF1');pay(b);return b;};
@@ -1824,7 +1838,7 @@ T('A search typed with +65 matches only numbers that start with what follows the
 T('The same with 00 in front',()=>{const b=app();addCust(b,{name:'Middle Digits',phone:'8659 1234',plate:'NXA 7801 A'});const id=b.db().customers.find(c=>c.name==='Middle Digits').id;const r=custSearch(b,'0065 9123');return r.includes('c1')&&!r.includes(id);});
 T('Without + or 00 the digits still match anywhere',()=>{const b=app();addCust(b,{name:'Middle Digits',phone:'8659 1234',plate:'NXA 7801 A'});const id=b.db().customers.find(c=>c.name==='Middle Digits').id;return custSearch(b,'659123').includes(id);});
 T('A country code starting with 0 is refused',()=>{const b=app();setCode(b,'+065');const a=b.modalOpen()&&b.err()==='The country code is 1 to 4 digits, not starting with 0, such as +65.';b.F('dialCode').value='0';b.submit();const z=b.modalOpen()&&b.err().startsWith('The country code');b.click('[data-action="close-modal"]');return a&&z&&!b.db().settings.money.dialCode;});
-T('Extra work with no price says the customer cannot approve it yet',()=>{const b=real();adj(b,'BRK-PADF1',{stock:'5',price:'180',cost:'80'});const id=quoteJob(b);addP(b,'BRK-PADF1');b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');addP(b,'OIL-5W30');
+T('Extra work with no price says the customer cannot approve it yet',()=>{const b=real();adj(b,'BRK-PADF1',{stock:'5',price:'180',cost:'80'});const id=quoteJob(b);addP(b,'BRK-PADF1');b.sendQuote();b.click('[data-action="approve-quote"]');addP(b,'OIL-5W30');
   return b.order(id).stage==='in-service'&&b.toast().startsWith('Added as extra work. It has no price yet, so it needs one before the customer can approve it.');});
 T('Adding more of an unpriced part says it still needs a price',()=>{const b=real();const id=quoteJob(b);addP(b,'OIL-5W30');addP(b,'OIL-5W30');const it=b.order(id).items;
   return it.length===1&&it[0].qty===2&&it[0].needsPrice===true&&b.toast().startsWith('Added 1 more. It still needs a price before the quote goes out.');});
@@ -1848,8 +1862,8 @@ let n=0;
 const job=b=>{n++;addCust(b,{name:'Totals Customer '+n,phone:'9500 '+(1000+n),plate:'STL '+n+' A'});b.click('#panelFoot [data-action="new-order"]');b.F('mileage').value='1000';b.submit();b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return b.db().orders.slice(-1)[0].id;};
 const addP=(b,sku,q=1)=>{b.click('[data-action="add-part"]');b.F('sku').value=sku;b.F('qty').value=String(q);b.submit();};
 const labour=(b,price,cost)=>{b.click('[data-action="add-labor"]');b.F('service').value='__custom';b.F('name').value='Labor: work '+price;b.F('price').value=String(price);b.F('cost').value=String(cost);b.submit();};
-const pay=b=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.F('settled').value='yes';b.submit();b.click('[data-action="close-panel"]');};
-const setTax=(b,rate)=>{b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value=String(rate);b.submit();};
+const pay=b=>{b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.F('settled').value='yes';b.submit();b.click('[data-action="close-panel"]');};
+const setTax=(b,rate)=>{b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value=String(rate);if(rate>0)gst(b);b.submit();};
 const tx=(b,s)=>{const e=b.$(s);return e?e.textContent:'none';};
 const grand=b=>tx(b,'#panelBody .totals .grand'),costRow=b=>tx(b,'#panelBody .totals [data-cost]'),tot=b=>tx(b,'#panelBody .totals');
 const kp=(b,view,sel,label)=>{b.go(view);const k=b.$$(`#v-${view} ${sel}`).find(e=>e.querySelector('.label').textContent.trim()===label);return k?[k.querySelector('.value').textContent.trim(),(k.querySelector('.foot')||{textContent:''}).textContent.trim()]:null;};
@@ -1864,7 +1878,7 @@ T('With a priced part as well: "Priced so far" and no total, discount still edit
 T('The panel and the printed quote say it the same way',()=>{const b=real();adj(b,'BRK-PADF1',{stock:'5',price:'180',cost:'80'});job(b);addP(b,'OIL-5W30');addP(b,'BRK-PADF1');
   const p=[...b.$$('#panelBody .totals > div')].filter(d=>!d.hasAttribute('data-cost')&&!d.querySelector('input')).map(d=>d.textContent);b.click('[data-action="preview-quote"]');
   const q=[...b.$$('#docBody .qd-totals > div')].map(d=>d.textContent);return p.length===2&&same(p,q)&&same(q,['Priced so far$180','Total1 item still to price']);});
-T('Extra work still to price: no $0 discount or total, and both reasons when the part has no cost either',()=>{const b=real();adj(b,'BRK-PADF1',{stock:'5',price:'180',cost:'80'});const id=job(b);addP(b,'BRK-PADF1');b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');addP(b,'OIL-5W30');
+T('Extra work still to price: no $0 discount or total, and both reasons when the part has no cost either',()=>{const b=real();adj(b,'BRK-PADF1',{stock:'5',price:'180',cost:'80'});const id=job(b);addP(b,'BRK-PADF1');b.sendQuote();b.click('[data-action="approve-quote"]');addP(b,'OIL-5W30');
   return b.order(id).stage==='in-service'&&!/\$0(?!\d)/.test(tot(b))&&!tot(b).includes('Discount')&&grand(b)==='Total1 item still to price'&&costRow(b)==='Cost not completeProfit not available yet: 1 line still to price, 1 part line has no cost';});
 T('Once priced, the panel reads as before (case D: Total $120, profit $52 at 43%)',()=>{const b=caseD();b.click('#panelBody [data-action="price-item"]');b.F('price').value='60';b.F('cost').value='34';b.submit();
   return grand(b)==='Total$120'&&costRow(b)==='Cost $68Profit $52 · 43%'&&tot(b).startsWith('Subtotal$120Discount');});
@@ -1916,15 +1930,15 @@ T('Picked for a job, it goes in as a line that needs a price, with the part word
   return it.type==='labor'&&it.service==='sv1'&&it.needsPrice===true&&it.price===0&&b.toast().startsWith('Added. It has no price yet, so it needs one before the quote goes out.')&&!!b.$('#panelBody [data-action="price-item"]');});
 T('The panel and the quote show it the F1 way: no $0 total, "Price to follow"',()=>{const b=real();job(b);addSv(b,'sv1');const g=tx(b,'#panelBody .totals .grand'),c=tx(b,'#panelBody .totals [data-cost]');b.click('[data-action="preview-quote"]');
   return g==='Total1 item still to price'&&c.includes('Profit not available yet: 1 line still to price')&&tx(b,'#docBody .qd-table tbody tr').includes('Price to follow')&&tx(b,'#docBody .qd-grand')==='Total1 item still to price';});
-T('The quote cannot go out until it has a price',()=>{const b=real();const id=job(b);addSv(b,'sv1');b.click('[data-action="send-quote"]');
+T('The quote cannot go out until it has a price',()=>{const b=real();const id=job(b);addSv(b,'sv1');b.sendQuote();
   return b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
 T('Priced on the job, the quote reads as usual and goes out',()=>{const b=real();const id=job(b);addSv(b,'sv1');b.click('#panelBody [data-action="price-item"]');b.F('price').value='120';b.F('cost').value='45';b.submit();
-  const g=tx(b,'#panelBody .totals .grand');b.click('[data-action="send-quote"]');return g==='Total$120'&&b.order(id).quoteStatus==='sent';});
+  const g=tx(b,'#panelBody .totals .grand');b.sendQuote();return g==='Total$120'&&b.order(id).quoteStatus==='sent';});
 T('As extra work during service it says the customer cannot approve it yet',()=>{const b=real();const id=job(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Labor: check';b.F('price').value='50';b.submit();
-  b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');addSv(b,'sv9');
+  b.sendQuote();b.click('[data-action="approve-quote"]');addSv(b,'sv9');
   return b.order(id).stage==='in-service'&&b.toast().startsWith('Added as extra work. It has no price yet, so it needs one before the customer can approve it.');});
 T('Priced in Settings first, it is quoted at that price as before',()=>{const b=real();b.setTab('lists');b.click('[data-action="service-edit"][data-id="sv1"]');b.F('price').value='150';b.F('cost').value='50';b.submit();
-  const id=job(b);addSv(b,'sv1');const it=b.order(id).items[0];return it.price===150&&it.cost===50&&!it.needsPrice&&b.toast()==='Labor added';});
+  const id=job(b);addSv(b,'sv1');const it=b.order(id).items[0];return it.price===150&&it.cost===50&&!it.needsPrice&&b.toast()==='Labour added';});
 T('Restore default in a new workshop brings back the names, not the demo prices',()=>{const b=real();b.setTab('lists');b.click('[data-action="service-edit"][data-id="sv1"]');b.F('price').value='150';b.submit();b.click('[data-action="service-reset"]');
   const sv=b.db().settings.services;const d=app();d.setTab('lists');d.click('[data-action="service-reset"]');return sv.length===10&&sv.every(x=>x.price===0)&&d.db().settings.services.find(x=>x.id==='sv1').price===120;});
 T('No script errors',()=>{const b=real();job(b);addSv(b,'sv1');b.click('[data-action="preview-quote"]');b.setTab('lists');return b.errs.length===0;});
@@ -1933,13 +1947,13 @@ T('No script errors',()=>{const b=real();job(b);addSv(b,'sv1');b.click('[data-ac
 // ============ ROUND 5 (owner's list of 2026-12-18; spec round5-spec.md, data note round5-data-note.md) ============
 const R5=(()=>{
   const fresh=()=>app(null,{anon:true});
-  const real=(tax)=>{const b=fresh();setupShop(b);if(tax!==undefined){b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value=String(tax);b.submit();}return b;};
+  const real=(tax)=>{const b=fresh();setupShop(b);if(tax!==undefined){b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value=String(tax);if(tax>0)gst(b);b.submit();}return b;};
   let n=0;
   // a new customer's job at Quote and items
   const job=(b,o={})=>{n++;addCust(b,{name:o.name||'R5 Customer '+n,phone:o.phone||'9700 '+(1000+n),plate:o.plate||'RFV '+n+' A'});b.click('#panelFoot [data-action="new-order"]');b.F('mileage').value='1000';b.submit();
     if(o.stay)return b.db().orders.slice(-1)[0].id;b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');return b.db().orders.slice(-1)[0].id;};
   const tx=(b,s)=>{const e=b.$(s);return e?e.textContent:'none';};
-  const pay=(b,f={})=>{b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');for(const k in f)b.F(k).value=f[k];b.F('settled').value='yes';b.submit();};
+  const pay=(b,f={})=>{b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');for(const k in f)b.F(k).value=f[k];b.F('settled').value='yes';b.submit();};
   const points=(b,per,val,on=true)=>{b.setTab('general');b.click('[data-action="money-rules"]');b.F('pointsPer').value=per;b.F('pointsValue').value=val;b.F('pointsOn').checked=on;b.submit();};
   return {fresh,real,job,tx,pay,points};
 })();
@@ -1947,17 +1961,18 @@ const R5=(()=>{
 S('81 Round 5: a v8 workshop upgrades to v9 in place (R5-7.3)');
 {
 const RAW8=fs.readFileSync(path.join(__dirname,'fixtures','v8-acf8afc3.json'),'utf8');const V8=JSON.parse(RAW8);
-const KEY8=DBKEY.replace('_v9','_v8');
+const KEY8=DBKEY.replace(/_v\d+/,'_v8');
 const open8=(extra={})=>app(Object.assign({[KEY8]:RAW8},extra),{session:session(V8.staff[0].id)});
 const strip=o=>JSON.parse(JSON.stringify(o));
-T('It opens signed in, with nothing reseeded',()=>{const b=open8();const d=b.db();return b.authed()&&d.v===9&&d.settings.appName==='Upgrade Motors'&&d.customers.length===1&&d.orders.length===2&&!d.orders.some(o=>o.id==='WO-1047');});
-T('The phone becomes phones[0]; type, contact and chassis are filled in',()=>{const c=open8().db().customers[0];return JSON.stringify(c.phones)==='["9123 4567"]'&&!('phone' in c)&&c.type==='person'&&c.contact===''&&c.vehicles[0].chassis==='';});
+T('It opens signed in, with nothing reseeded',()=>{const b=open8();const d=b.db();return b.authed()&&d.v===10&&d.settings.appName==='Upgrade Motors'&&d.customers.length===1&&d.orders.length===2&&!d.orders.some(o=>o.id==='WO-1047');});
+// Round 6: v8 now goes on to v10, where the numbers are contacts.
+T('The phone becomes contacts[0]; type and chassis are filled in',()=>{const c=open8().db().customers[0];return JSON.stringify(c.contacts)==='[{"name":"","phone":"9123 4567"}]'&&!('phone' in c)&&!('phones' in c)&&c.type==='person'&&c.vehicles[0].chassis==='';});
 const noRate=p=>{if(!p)return p;const c=Object.assign({},p);delete c.taxRate;return c;};
 T('Items, discounts, payments, stock and movements are unchanged (a paid bill only gains its tax rate)',()=>{const d=open8().db();
   return JSON.stringify(d.orders.map(o=>[o.id,o.stage,o.items,o.discount,noRate(o.payment)]))===JSON.stringify(V8.orders.map(o=>[o.id,o.stage,o.items,o.discount,o.payment]))&&JSON.stringify(d.inventory)===JSON.stringify(V8.inventory)&&JSON.stringify(d.movements)===JSON.stringify(V8.movements)&&d.inventory.find(p=>p.sku==='SPK-IR01').stock===8;});
 T('The same figures: the paid job reads $305.20, the open quote $65.40',()=>{const b=open8();b.openOrder('WO-1001');b.tab('items');const a=R5.tx(b,'#panelBody .totals .grand');b.openOrder('WO-1002');b.tab('items');return a==='Total$305.20'&&R5.tx(b,'#panelBody .totals .grand')==='Total$65.40';});
 T('A bill paid before the upgrade keeps the rate it was charged at: 305.20 on 280 is 9%',()=>{const d=open8().db();return d.orders.find(o=>o.id==='WO-1001').payment.taxRate===9&&!('taxRate' in V8.orders.find(o=>o.id==='WO-1001').payment);});
-T('Accountant: changing the rate to 10% after the upgrade leaves the old bill at GST $25.20, total $305.20; the open quote moves to 10%',()=>{const b=open8();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='10';b.submit();
+T('Accountant: changing the rate to 10% after the upgrade leaves the old bill at GST $25.20, total $305.20; the open quote moves to 10%',()=>{const b=open8();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='10';gst(b);b.submit();
   b.openOrder('WO-1001');b.tab('items');const paid=R5.tx(b,'#panelBody .totals');b.openOrder('WO-1002');b.tab('items');const open=R5.tx(b,'#panelBody .totals');
   return paid.includes('GST 9%$25.20')&&paid.includes('Total$305.20')&&open.includes('GST 10%$6')&&open.includes('Total$66');});
 T('The demo\'s paid jobs store rate 0',()=>{const d=app().db();const paid=d.orders.filter(o=>o.payment);return paid.length>100&&paid.every(o=>o.payment.taxRate===0);});
@@ -1973,7 +1988,7 @@ T('Storage full at the upgrade: the message says an old copy from before the upg
 T('Until it is removed, changes are not saved, and Settings says why',()=>{const b=tight();b.setTab('general');const t=b.$('#v-settings').textContent;b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.F('name').value='Tan W L';b.submit();
   return t.includes('Storage is full, so changes are not being saved until it is removed.')&&!b.storage()[DBKEY]&&b.toast().includes('old copy');});
 T('"Remove the old copy (from before the upgrade)": the v9 copy is written and checked, the v8 copy goes, and saves work again',()=>{const b=tight();b.setTab('general');b.click('[data-action="remove-old-copy"]');const st=b.storage();
-  const ok=!st[KEY8]&&JSON.parse(st[DBKEY]).v===9&&b.toast()==='Old copy removed. Changes are saved again.'&&!b.$('[data-action="remove-old-copy"]');b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.F('name').value='Tan W L';b.submit();return ok&&b.db().customers[0].name==='Tan W L';});
+  const ok=!st[KEY8]&&JSON.parse(st[DBKEY]).v===10&&b.toast()==='Old copy removed. Changes are saved again.'&&!b.$('[data-action="remove-old-copy"]');b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.F('name').value='Tan W L';b.submit();return ok&&b.db().customers[0].name==='Tan W L';});
 T('With no room even then, nothing is removed',()=>{const b=app({[KEY8]:RAW8},{session:session(V8.staff[0].id),before:quota(RAW8.length+120)});b.setTab('general');b.click('[data-action="remove-old-copy"]');return b.storage()[KEY8]===RAW8&&b.toast().startsWith('There is still not enough room, so nothing was removed.');});
 T('A v9 workshop that has outgrown the space: a failed removal keeps the last good save and puts the old copy back',()=>{const a=open8();const st=a.storage();const good=st[DBKEY];
   const room=Object.keys(st).reduce((n,k)=>n+k.length+st[k].length,0)+50;const b=app(st,{session:session(V8.staff[0].id),before:quota(room)});b.openOrder('WO-1002');b.tab('notes');
@@ -1981,9 +1996,9 @@ T('A v9 workshop that has outgrown the space: a failed removal keeps the last go
   b.setTab('general');b.click('[data-action="remove-old-copy"]');const s2=b.storage();return s2[DBKEY]===good&&s2[KEY8]===RAW8&&b.toast().startsWith('There is still not enough room, so nothing was removed.');});
 T('Only an owner may remove it',()=>{const d=app().db();const b=app({[DBKEY]:JSON.stringify(d),[KEY8]:RAW8},{anon:true});b.login('joanne.lim','manager123');
   b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="remove-old-copy"></button>');b.click('#x');return b.storage()[KEY8]===RAW8&&b.toast()==='Only an owner can remove the old copy';});
-T('A v9 copy that cannot be read falls back to the old copy, and says so',()=>{const b=open8({[DBKEY]:'{broken'});return b.db().v===9&&b.db().settings.appName==='Upgrade Motors'&&b.toast()==='Restored from the copy before the upgrade, because the newer copy could not be read.';});
+T('A v9 copy that cannot be read falls back to the old copy, and says so',()=>{const b=open8({[DBKEY]:'{broken'});return b.db().v===10&&b.db().settings.appName==='Upgrade Motors'&&b.toast()==='Restored from the copy before the upgrade, because the newer copy could not be read.';});
 T('The test photo store is only taken under the test runner',()=>/var PHOTO_TEST = \/\\bjsdom\\\/\/\.test\(navigator\.userAgent\)/.test(RAW));
-T('With neither key the demo is built, as before',()=>{const b=app();return b.db().v===9&&b.db().orders.length>200;});
+T('With neither key the demo is built, as before',()=>{const b=app();return b.db().v===10&&b.db().orders.length>200;});
 T('No script errors',()=>{const b=open8();b.openOrder('WO-1001');b.go('reports');return b.errs.length===0;});
 }
 
@@ -2005,9 +2020,9 @@ T('Remarks show under the line and on the printed quote',()=>{const [b]=demo();p
 T('Both lists end with "Others (not in the list)"',()=>{const [b]=demo();b.click('[data-action="add-part"]');const p=[...b.F('sku').options].pop().textContent;b.click('[data-action="close-modal"]');b.click('[data-action="add-labor"]');const l=[...b.F('service').options].pop().textContent;b.click('[data-action="close-modal"]');return p==='Others (not in the list)'&&l==='Others (not in the list)';});
 T('Case O: an Others part, 2 × $15, no cost: no stock, not on the list, profit waits for a cost',()=>{const [b,id]=demo();const inv=b.db().inventory.length;prt(b,'__custom',{name:'Wiper blade',qty:'2',price:'15'});const it=b.order(id).items[0];
   return it.other===true&&it.sku===''&&it.price===15&&it.cost===0&&b.db().inventory.length===inv&&tx(b,'#panelBody .line small').startsWith('Part · other')&&b.toast().includes('This part has no cost yet, so the job’s profit will not show until it has one.')&&tx(b,'#panelBody .totals [data-cost]').includes('Profit not available yet: 1 part line has no cost')&&tx(b,'#panelBody .totals .grand')==='Total$30';});
-T('An Others part holds no stock when the quote is approved',()=>{const [b,id]=demo();prt(b,'__custom',{name:'Wiper blade',qty:'2',price:'15'});const before=JSON.stringify(b.db().inventory);b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');return b.order(id).stage==='in-service'&&JSON.stringify(b.db().inventory)===before;});
-T('An Others labour line reads "Labor · other"',()=>{const [b,id]=demo();lab(b,'__custom',{name:'Polish headlamps',price:'40'});const it=b.order(id).items[0];return it.other===true&&it.price===40&&tx(b,'#panelBody .line small').startsWith('Labor · other');});
-T('Case Z: a $0 price goes in as Needs pricing, and the quote cannot be sent',()=>{const [b,id]=demo();lab(b,'sv1',{price:'0'});const it=b.order(id).items[0];b.click('[data-action="send-quote"]');return it.needsPrice===true&&it.price===0&&b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
+T('An Others part holds no stock when the quote is approved',()=>{const [b,id]=demo();prt(b,'__custom',{name:'Wiper blade',qty:'2',price:'15'});const before=JSON.stringify(b.db().inventory);b.sendQuote();b.click('[data-action="approve-quote"]');return b.order(id).stage==='in-service'&&JSON.stringify(b.db().inventory)===before;});
+T('An Others labour line reads "Labour · other"',()=>{const [b,id]=demo();lab(b,'__custom',{name:'Polish headlamps',price:'40'});const it=b.order(id).items[0];return it.other===true&&it.price===40&&tx(b,'#panelBody .line small').startsWith('Labour · other');});
+T('Case Z: a $0 price goes in as Needs pricing, and the quote cannot be sent',()=>{const [b,id]=demo();lab(b,'sv1',{price:'0'});const it=b.order(id).items[0];b.sendQuote();return it.needsPrice===true&&it.price===0&&b.order(id).quoteStatus==='draft'&&b.toast()==='1 item still needs a price';});
 T('An empty price on an Others part is Needs pricing too, and the note says how to give it free',()=>{const [b,id]=demo();b.click('[data-action="add-part"]');const note=tx(b,'#modalBody');b.set('sku','__custom');b.set('name','Bulb');b.submit();
   return note.includes('Leave it empty if you don’t know the price yet. To give it free, add it at its price and use Discount.')&&b.order(id).items[0].needsPrice===true;});
 T('Case E (owner: open to all): an advisor sets $100 on a $120 service',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');const id=job(b);lab(b,'sv1',{price:'100'});return b.order(id).items[0].price===100;});
@@ -2024,12 +2039,13 @@ S('83 Round 5: Add customer: company, phones, chassis no. (item 2)');
 const add=(b,f,more=[])=>{b.go('customers');b.click('#v-customers [data-action="new-customer"]');for(const k in f){if(k==='type')b.set('type',f.type);else b.F(k).value=f[k];}more.forEach(m=>{b.click('#modalForm [data-action="phone-add"]');const ins=b.$$('#modalForm [name="phoneMore"]');ins[ins.length-1].value=m;});b.submit();};
 const base={name:'ABC Logistics Pte Ltd',phone:'9811 0001',plate:'GBA 1 A',model:'Isuzu NPR'};
 T('A company has a company name and a contact person; lists and the quote show "ABC Logistics Pte Ltd (Mr Lim)"',()=>{const b=app();add(b,Object.assign({type:'company',contact:'Mr Lim'},base));const c=b.db().customers.slice(-1)[0];
-  return c.type==='company'&&c.name==='ABC Logistics Pte Ltd'&&c.contact==='Mr Lim'&&b.$('#panelTitle').textContent==='ABC Logistics Pte Ltd (Mr Lim)'&&b.$$('#v-customers .row-card .title').some(t=>t.textContent==='ABC Logistics Pte Ltd (Mr Lim)');});
-T('Choosing Company relabels the name box and shows the contact person',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');const before=b.$('#modalForm [data-contact]').hidden;b.set('type','company');const ok=before&&!b.$('#modalForm [data-contact]').hidden&&b.$('#modalForm [data-namelabel]').textContent==='Company name';b.click('[data-action="close-modal"]');return ok;});
+  return c.type==='company'&&c.name==='ABC Logistics Pte Ltd'&&c.contacts[0].name==='Mr Lim'&&b.$('#panelTitle').textContent==='ABC Logistics Pte Ltd (Mr Lim)'&&b.$$('#v-customers .row-card .title').some(t=>t.textContent==='ABC Logistics Pte Ltd (Mr Lim)');});
+T('Choosing Company relabels the name box and shows the contact person',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');const before=b.$('#modalForm [data-firstname]').hidden;b.set('type','company');const ok=before&&!b.$('#modalForm [data-firstname]').hidden&&b.$('#modalForm [data-namelabel]').textContent==='Company name';b.click('[data-action="close-modal"]');return ok;});
 T('Phones are a list: the first is the main number; search finds the customer by any of them',()=>{const b=app();add(b,base,['9811 0002']);const c=b.db().customers.slice(-1)[0];b.click('[data-action="close-panel"]');b.go('customers');b.$('#custSearch').value='98110002';b.$('#custSearch').dispatchEvent(new b.w.Event('input',{bubbles:true}));
-  return JSON.stringify(c.phones)==='["9811 0001","9811 0002"]'&&b.$$('#v-customers .row-card').length===1&&b.$('#v-customers .row-card .sub').textContent.startsWith('9811 0001');});
-T('Up to 5 numbers: then "Add another number" goes away',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');for(let i=0;i<4;i++)b.click('#modalForm [data-action="phone-add"]');const ok=b.$$('#modalForm .phones input').length===5&&b.$('#modalForm [data-action="phone-add"]').hidden;b.click('[data-action="close-modal"]');return ok;});
-T('Any number that belongs to someone else is refused with today\'s wording',()=>{const b=app();const other=b.db().customers[0];add(b,base,[other.phones[0]]);return b.modalOpen()&&b.err().startsWith('This phone number belongs to '+other.name);});
+  return JSON.stringify(c.contacts)==='[{"name":"","phone":"9811 0001"},{"name":"","phone":"9811 0002"}]'&&b.$$('#v-customers .row-card').length===1&&b.$('#v-customers .row-card .sub').textContent.startsWith('9811 0001');});
+T('Up to 5 contacts: then "Add another contact" goes away',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');for(let i=0;i<4;i++)b.click('#modalForm [data-action="phone-add"]');const ok=b.$$('#modalForm .phones input[type=tel]').length===5&&b.$('#modalForm [data-action="phone-add"]').hidden;b.click('[data-action="close-modal"]');return ok;});
+// Round 6 (owner answer E): a number on another customer warns; pressing again saves.
+T('A number that is on someone else warns first, naming them',()=>{const b=app();const other=b.db().customers[0];add(b,base,[other.contacts[0].phone]);return b.modalOpen()&&b.err().startsWith('Check: '+other.contacts[0].phone+' is also on '+other.name+'.');});
 T('The same number twice on one customer is refused',()=>{const b=app();add(b,base,['+65 9811 0001']);return b.modalOpen()&&b.err().includes('is in twice');});
 T('Chassis no.: kept in capitals, shown on the car and the job sheet, and found by search',()=>{const b=app();add(b,Object.assign({chassis:'nze141-1234567'},base));const v=b.db().customers.slice(-1)[0].vehicles[0];const shown=b.$('#panelBody').textContent.includes('Chassis NZE141-1234567');
   b.click('[data-action="close-panel"]');b.go('customers');b.$('#custSearch').value='NZE141';b.$('#custSearch').dispatchEvent(new b.w.Event('input',{bubbles:true}));return v.chassis==='NZE141-1234567'&&shown&&b.$$('#v-customers .row-card').length===1;});
@@ -2037,7 +2053,7 @@ T('A chassis no. already on another car is refused and named',()=>{const b=app()
 T('Only letters, digits and dashes, up to 30',()=>{const b=app();add(b,Object.assign({chassis:'AB#12'},base));return b.modalOpen()&&b.err().startsWith('A chassis no. is letters, digits and dashes');});
 T('Add vehicle and Car details take a chassis no. too',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="add-vehicle"]');b.F('plate').value='CHS 1 A';b.F('model').value='Kia';b.F('chassis').value='KNA-1';b.submit();
   const v=b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.plate==='CHS 1 A');b.click(`[data-action="veh-edit"][data-id="${v.id}"]`);b.F('chassis').value='kna-2';b.submit();return v.chassis==='KNA-1'&&b.db().customers.find(c=>c.id==='c3').vehicles.find(x=>x.id===v.id).chassis==='KNA-2';});
-T('Edit customer changes the name, company and contact person',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="edit-customer"]');b.set('type','company');b.F('name').value='Lim Transport';b.F('contact').value='Ms Goh';b.submit();const c=b.db().customers.find(x=>x.id==='c3');return c.type==='company'&&c.name==='Lim Transport'&&c.contact==='Ms Goh'&&b.$('#panelTitle').textContent==='Lim Transport (Ms Goh)';});
+T('Edit customer changes the name, company and contact person',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c3"]');b.click('[data-action="edit-customer"]');b.set('type','company');b.F('name').value='Lim Transport';b.F('contact').value='Ms Goh';b.submit();const c=b.db().customers.find(x=>x.id==='c3');return c.type==='company'&&c.name==='Lim Transport'&&c.contacts[0].name==='Ms Goh'&&b.$('#panelTitle').textContent==='Lim Transport (Ms Goh)';});
 T('No script errors',()=>{const b=app();add(b,Object.assign({type:'company',contact:'Mr Lim',chassis:'X-1'},base),['9811 0005']);return b.errs.length===0;});
 }
 
@@ -2050,13 +2066,13 @@ T('Settings shows the rule once set: 10 per check-in, 1 point = $0.10',()=>{cons
 T('Each check-in adds 10 points once, with a history line and the toast "10 points added (10 now)"',()=>{const b=app();points(b,'10','0.10');const id=job(b,{stay:true});const rows=b.db().points.filter(x=>x.orderId===id);return rows.length===1&&rows[0].pts===10&&rows[0].kind==='checkin'&&b.toast().endsWith('10 points added (10 now)');});
 T('The job shows "Points: 10 ($1)"; the customer panel shows the balance and history',()=>{const b=app();points(b,'10','0.10');const id=job(b,{stay:true});b.tab('overview');const ov=b.$('#panelBody').textContent.includes('Points10 ($1)');const c=b.order(id).customerId;b.click(`[data-action="open-customer"][data-id="${c}"]`);
   const t=b.$('#panelBody .pts-table');return ov&&!!t&&t.textContent.includes(id)&&t.textContent.includes('+10');});
-const caseP=()=>{const b=app();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='9';b.submit();points(b,'10','0.10');
+const caseP=()=>{const b=app();b.setTab('general');b.click('[data-action="money-rules"]');b.F('taxRate').value='9';gst(b);b.submit();points(b,'10','0.10');
   const id=job(b);const c=b.order(id).customerId;const db=b.db();db.points.push({id:'ptx',customerId:c,orderId:'WO-0',pts:30,kind:'checkin',valueCents:null,by:'s1',at:new Date(Date.now()-86400000).toISOString()});
   const b2=app({[DBKEY]:JSON.stringify(db)});b2.openOrder(id);b2.tab('items');b2.click('[data-action="add-labor"]');b2.set('service','sv1');b2.set('price','110');b2.submit();return [b2,id,c];};
 T('Case P: 40 points at $0.10 off a $110 service: net $106, GST $9.54, total $115.54, profit $61, balance 0',()=>{const [b,id,c]=caseP();pay(b,{points:'40'});const o=b.order(id);
   return o.payment.points.pts===40&&o.payment.points.amount===4&&o.payment.net===106&&o.payment.tax===9.54&&o.payment.amount===115.54&&o.payment.taxRate===9&&b.db().points.filter(x=>x.customerId===c).reduce((s,x)=>s+x.pts,0)===0;});
 T('Case P: the paid bill shows "Points used" like the discount line, and profit $61',()=>{const [b,id]=caseP();pay(b,{points:'40'});b.tab('items');const t=tx(b,'#panelBody .totals');b.click('[data-action="preview-quote"]');return t.includes('Points used− $4')&&t.includes('Profit $61')&&tx(b,'#docBody .qd-totals').includes('Points used− $4');});
-T('The payment dialog says what the points do before it saves',()=>{const [b]=caseP();b.click('[data-action="send-quote"]');b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');const lab=tx(b,'#modalBody');const box=b.F('points');box.value='40';box.dispatchEvent(new b.w.Event('input',{bubbles:true}));
+T('The payment dialog says what the points do before it saves',()=>{const [b]=caseP();b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');const lab=tx(b,'#modalBody');const box=b.F('points');box.value='40';box.dispatchEvent(new b.w.Event('input',{bubbles:true}));
   const ok=lab.includes('Use points: 40 available ($4)')&&tx(b,'#payDue')==='$115.54'&&tx(b,'#payPts')==='Points used −$4 · GST $9.54 · Total $115.54';b.click('[data-action="close-modal"]');return ok;});
 T('More than the balance is refused, and nothing is saved',()=>{const [b,id]=caseP();pay(b,{points:'41'});return b.modalOpen()&&b.err()==='Only 40 points are available.'&&!b.order(id).payment;});
 T('More than the bill before GST is refused',()=>{const b=app();points(b,'10','5');const id=job(b);const c=b.order(id).customerId;const db=b.db();db.points.push({id:'pty',customerId:c,orderId:'WO-0',pts:100,kind:'checkin',valueCents:null,by:'s1',at:new Date().toISOString()});
@@ -2072,20 +2088,20 @@ const ci=(b)=>{b.go('orders');b.click('#v-orders [data-action="new-order"]');};
 const q=(b,t)=>{const i=b.$('#mCustQ');i.value=t;i.dispatchEvent(new b.w.Event('input',{bubbles:true}));return b.$$('#mCustHits .hit').map(h=>h.textContent);};
 const fileIn=(b,sel,n)=>{const f=b.$(sel);Object.defineProperty(f,'files',{value:Array.from({length:n},(_,i)=>new b.w.File(['x'],'c'+i+'.jpg',{type:'image/jpeg'})),configurable:true});f.dispatchEvent(new b.w.Event('change',{bubbles:true}));};
 T('The customer is a search box: a name lists "name · phone · plates", and picking fills the vehicle list',()=>{const b=app();const c=b.db().customers.find(x=>x.id==='c5');ci(b);const hits=q(b,c.name.split(' ')[0]);
-  const want=c.name+' · '+c.phones[0]+' · '+c.vehicles.map(v=>v.plate).join(', ');b.click(`#mCustHits [data-pick="c5"]`);const ok=hits.includes(want)&&b.F('customer').value==='c5'&&[...b.F('vehicle').options].some(o=>o.value===c.vehicles[0].id)&&b.$('#mNewCust').style.display==='none';b.click('[data-action="close-modal"]');return ok;});
-T('It finds by any phone number, plate or chassis no.',()=>{const b=app();const c=b.db().customers.find(x=>x.id==='c5');ci(b);const byPhone=q(b,c.phones[0].replace(/\D/g,'')).some(t=>t.startsWith(c.name));const byPlate=q(b,c.vehicles[0].plate.toLowerCase().replace(/\s/g,'')).some(t=>t.startsWith(c.name));b.click('[data-action="close-modal"]');return byPhone&&byPlate;});
+  const want=c.name+' · '+c.contacts[0].phone+' · '+c.vehicles.map(v=>v.plate).join(', ');b.click(`#mCustHits [data-pick="c5"]`);const ok=hits.includes(want)&&b.F('customer').value==='c5'&&[...b.F('vehicle').options].some(o=>o.value===c.vehicles[0].id)&&b.$('#mNewCust').style.display==='none';b.click('[data-action="close-modal"]');return ok;});
+T('It finds by any phone number, plate or chassis no.',()=>{const b=app();const c=b.db().customers.find(x=>x.id==='c5');ci(b);const byPhone=q(b,c.contacts[0].phone.replace(/\D/g,'')).some(t=>t.startsWith(c.name));const byPlate=q(b,c.vehicles[0].plate.toLowerCase().replace(/\s/g,'')).some(t=>t.startsWith(c.name));b.click('[data-action="close-modal"]');return byPhone&&byPlate;});
 T('No match: "No customer found" and "Add … as a new customer" fills the name; digits go to Phone',()=>{const b=app();ci(b);const h=q(b,'Zebedee Quux');const none=tx(b,'#mCustHits').includes('No customer found.')&&h.includes('Add “Zebedee Quux” as a new customer')&&h.includes('+ New customer');b.click('#mCustHits [data-typed]');const nm=b.F('cname').value;
   q(b,'8899 0011');b.click('#mCustHits [data-typed]');const ok=none&&nm==='Zebedee Quux'&&b.F('cphone').value==='8899 0011'&&b.F('customer').value==='__new';b.click('[data-action="close-modal"]');return ok;});
 T('The new-customer part is the same as Add customer: type, name, phones, chassis no.',()=>{const b=app();ci(b);const ok=!!b.F('ctype')&&!!b.F('cname')&&!!b.$('#mNewCust [data-action="phone-add"]')&&!!b.F('chassis');b.click('[data-action="close-modal"]');return ok;});
-T('A new company customer with two numbers and a chassis no. is checked in',()=>{const b=app();ci(b);b.set('ctype','company');b.F('cname').value='Fleet Co';b.F('ccontact').value='Mr Ong';b.F('cphone').value='8899 0021';b.click('#mNewCust [data-action="phone-add"]');b.$('#modalForm [name="cphoneMore"]').value='8899 0022';
-  b.F('plate').value='FLT 1 A';b.F('model').value='Hiace';b.F('chassis').value='kdh-200';b.F('mileage').value='5';b.submit();const c=b.db().customers.slice(-1)[0];return !b.modalOpen()&&c.type==='company'&&c.contact==='Mr Ong'&&c.phones.length===2&&c.vehicles[0].chassis==='KDH-200';});
-T('Photos taken in the check-in form are kept with the job',()=>{const b=app();ci(b);b.F('cname').value='Photo Person';b.F('cphone').value='8899 0031';b.F('plate').value='PHO 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',2);const th=b.$$('#ciThumbs img').length;b.submit();
+T('A new company customer with two numbers and a chassis no. is checked in',()=>{const b=app();ci(b);b.newCust();b.set('ctype','company');b.F('cname').value='Fleet Co';b.F('ccontact').value='Mr Ong';b.F('cphone').value='8899 0021';b.click('#mNewCust [data-action="phone-add"]');b.$('#modalForm [name="cphoneMore"]').value='8899 0022';
+  b.F('plate').value='FLT 1 A';b.F('model').value='Hiace';b.F('chassis').value='kdh-200';b.F('mileage').value='5';b.submit();const c=b.db().customers.slice(-1)[0];return !b.modalOpen()&&c.type==='company'&&c.contacts[0].name==='Mr Ong'&&c.contacts.length===2&&c.vehicles[0].chassis==='KDH-200';});
+T('Photos taken in the check-in form are kept with the job',()=>{const b=app();ci(b);b.newCust();b.F('cname').value='Photo Person';b.F('cphone').value='8899 0031';b.F('plate').value='PHO 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',2);const th=b.$$('#ciThumbs img').length;b.submit();
   const o=b.db().orders.slice(-1)[0];return th===2&&o.photos.length===2&&o.photos.every(p=>p.kind==='checkin')&&Object.keys(b.photos.recs).length===2&&b.toast().endsWith('with 2 photos');});
-T('The Overview shows them under "Photos at check-in"; one opens large',()=>{const b=app();ci(b);b.F('cname').value='Photo Person';b.F('cphone').value='8899 0032';b.F('plate').value='PHO 2 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();b.tab('overview');
+T('The Overview shows them under "Photos at check-in"; one opens large',()=>{const b=app();ci(b);b.newCust();b.F('cname').value='Photo Person';b.F('cphone').value='8899 0032';b.F('plate').value='PHO 2 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();b.tab('overview');
   const img=b.$('#panelBody .ph-thumb img');b.click('#panelBody [data-action="photo-view"]');return b.$('#panelBody').textContent.includes('Photos at check-in')&&img.getAttribute('src').startsWith('data:image/jpeg')&&!!b.$('#docBody img.ph-big')&&!!b.$('#docBody [data-action="photo-remove"]');});
 T('Take photo on the Overview adds more, up to 8: "Up to 8 photos per job."',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"][data-kind="checkin"]',9);return b.order(id).photos.length===8&&b.toast()==='Only 8 added. Up to 8 photos per job.'&&!b.$('#panelBody [data-action="photo-take"]');});
 T('Remove is allowed while the job is open',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',1);const pid=b.order(id).photos[0].id;b.click('#panelBody [data-action="photo-view"]');b.click('#docBody [data-action="photo-remove"]');return b.order(id).photos.length===0&&!b.photos.recs[pid];});
-T('A full photo store never loses the job: it is checked in, and the toast says why',()=>{const ph=fakePhotos({full:true});const b=app(null,{photos:ph});ci(b);b.F('cname').value='Full Person';b.F('cphone').value='8899 0041';b.F('plate').value='FUL 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();
+T('A full photo store never loses the job: it is checked in, and the toast says why',()=>{const ph=fakePhotos({full:true});const b=app(null,{photos:ph});ci(b);b.newCust();b.F('cname').value='Full Person';b.F('cphone').value='8899 0041';b.F('plate').value='FUL 1 A';b.F('model').value='Jazz';b.F('mileage').value='5';fileIn(b,'#ciPhotoFile',1);b.submit();
   const o=b.db().orders.slice(-1)[0];return o.customerId&&o.photos.length===0&&b.toast().includes('but 1 photo was not kept: the photo space on this device is full.');});
 T('After a reload the photos are still there',()=>{const ph=fakePhotos();const b=app(null,{photos:ph});const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',3);const c=app(b.storage(),{photos:ph});c.openOrder(id);c.tab('overview');return c.$$('#panelBody .ph-thumb img').filter(i=>i.getAttribute('src')).length===3;});
 T('A closed job shows its photos read-only',()=>{const b=app();const id=R5.job(b,{stay:true});b.tab('overview');b.takePhoto('#panelBody [data-action="photo-take"]',1);b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');b.click('[data-action="add-labor"]');b.set('service','sv1');b.submit();R5.pay(b);b.tab('overview');b.click('#panelBody [data-action="photo-view"]');
@@ -2152,8 +2168,318 @@ T('Tax 0 (the demo): Revenue reads as before, with no GST line',()=>{const b=app
 T('No script errors',()=>{const b=taxed();b.go('dashboard');b.go('reports');return b.errs.length===0;});
 }
 
+// ============ ROUND 6 (QA deep test qa/deep/REPORT.md, design review design-review-round6.md, owner answers A-E of 2026-12-21) ============
+const R6=(()=>{
+  const {real,job,pay,tx}=R5;
+  const send=(b)=>{b.click('[data-action="send-quote"]');};
+  const addPartLine=(b,sku,price)=>{b.click('[data-action="add-part"]');b.set('sku',sku);if(price!==undefined&&b.F('price'))b.F('price').value=String(price);b.submit();};
+  const labour=(b,price)=>{b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='Labour: work';b.F('price').value=String(price);b.F('cost').value='10';b.submit();};
+  const adjust=(b,sku,n)=>{b.go('inventory');b.click('[data-action="inv-tab"][data-tab="parts"]');b.click(`[data-action="adjust-stock"][data-sku="${sku}"]`);b.F('stock').value=String(n);b.submit();};
+  const pop=(b,state)=>b.w.dispatchEvent(new b.w.PopStateEvent('popstate',{state}));
+  return {real,job,pay,tx,send,addPartLine,labour,adjust,pop};
+})();
+
+S('89 Round 6: the toast never takes a tap; one purchase order per supplier (QA #1, #2; M1)');
+{
+const {real,adjust}=R6;
+T('The toast lets taps through to the button under it (pointer-events:none)',()=>/\.toast\{pointer-events:none;\}/.test(RAW));
+T('On a phone the toast sits at the top, clear of a dialog\'s buttons',()=>/@media \(max-width:767px\)\{\s*\.toast\{top:calc\(12px/.test(RAW));
+// A new workshop's basic list has parts from three suppliers; three of them, one per supplier, counted at 0.
+const three=()=>{const b=real();const d=b.db();const pick=['sp1','sp2','sp3'].map(sp=>d.inventory.find(p=>p.supplier===sp).sku);pick.forEach(sku=>adjust(b,sku,0));return [b,pick];};
+T('Reorder low stock with parts from 3 suppliers drafts 3 orders, one per supplier',()=>{const [b]=three();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"][data-low="1"]');
+  const groups=b.$$('#poLines .po-group').length;b.submit();const pos=b.db().purchaseOrders;const inv=b.db().inventory;
+  return groups===3&&pos.length===3&&pos.every(po=>po.items.every(i=>inv.find(p=>p.sku===i.sku).supplier===po.supplierId))&&new Set(pos.map(p=>p.supplierId)).size===3;});
+T('The toast names every order placed',()=>{const [b]=three();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"][data-low="1"]');b.submit();return /^3 orders placed: PO-101 .+, PO-102 .+, PO-103 /.test(b.toast());});
+T('Draft purchase order (Insights) splits the same way',()=>{const [b]=three();b.go('insights');b.click('[data-action="new-po"][data-suggest="1"]');b.submit();const pos=b.db().purchaseOrders,inv=b.db().inventory;
+  return pos.length===3&&pos.every(po=>po.items.every(i=>inv.find(p=>p.sku===i.sku).supplier===po.supplierId));});
+T('A line moved to another group\'s supplier still goes on that supplier\'s order',()=>{const [b]=three();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"][data-low="1"]');
+  const sel=b.$$('#poLines [name="gsupplier"]');b.change(sel[1],sel[0].value);b.submit();const pos=b.db().purchaseOrders;return pos.length===2&&pos.find(p=>p.supplierId===sel[0].value).items.length===2;});
+T('A part with no supplier on file asks for one',()=>{const b=app();const d=b.db();d.inventory.forEach(p=>{if(p.sku==='OIL-5W30'){p.supplier='gone';p.stock=0;p.reserved=0;}});const c=app({[DBKEY]:JSON.stringify(d)});c.go('inventory');c.click('[data-action="inv-tab"][data-tab="po"]');c.click('#v-inventory [data-action="new-po"][data-low="1"]');
+  const sel=c.$$('#poLines [name="gsupplier"]').find(s=>s.value==='');const n=c.db().purchaseOrders.length;c.submit();return !!sel&&c.modalOpen()&&c.db().purchaseOrders.length===n;});
+T('A plain New PO is still one order to one supplier',()=>{const b=app();const n=b.db().purchaseOrders.length;b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"]:not([data-low])');b.submit();return b.db().purchaseOrders.length===n+1;});
+T('No script errors',()=>{const [b]=three();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="po"]');b.click('#v-inventory [data-action="new-po"][data-low="1"]');b.click('#poLines [data-action="po-add-line"]');b.click('#poLines [data-action="po-remove-line"]');b.submit();return b.errs.length===0;});
+}
+
+S('90 Round 6: phone fields, check-in, one name each, Labour (M2-M6)');
+{
+const {real,job}=R6;
+T('M2: on a phone every field is 16px and 44px tall (no iOS zoom)',()=>/input:not\(\[type=checkbox\]\)[^{]*,select,textarea\{font-size:16px;min-height:44px;\}/.test(RAW));
+T('M2: mileage asks for the number pad, plate for capitals',()=>{const b=app();b.click('#v-dashboard [data-action="new-order"]');return b.F('mileage').getAttribute('inputmode')==='numeric'&&b.F('plate').getAttribute('autocapitalize')==='characters';});
+T('M3: check-in opens on search: no new-customer form, no empty green box',()=>{const b=app();b.click('#v-dashboard [data-action="new-order"]');return b.$('#mNewCust').style.display==='none'&&b.$('#mCustPicked').hidden&&!b.$('#ciNewCust').hidden&&b.F('cname').disabled;});
+T('M3: Check in with nobody picked says to search first',()=>{const b=app();const n=b.db().orders.length;b.click('#v-dashboard [data-action="new-order"]');b.F('mileage').value='5';b.submit();return b.modalOpen()&&b.err().startsWith('Find the customer first')&&b.db().orders.length===n;});
+T('M3: New customer opens the form on request, and the job is checked in',()=>{const b=app();b.click('#v-dashboard [data-action="new-order"]');b.click('#ciNewCust');const open=b.$('#mNewCust').style.display==='block';
+  b.F('cname').value='Ask First';b.F('cphone').value='8777 0001';b.F('plate').value='ASK 1 A';b.F('model').value='Kia Picanto';b.F('mileage').value='10';b.submit();return open&&!b.modalOpen()&&b.db().customers.some(c=>c.name==='Ask First');});
+T('M4: one name each on phone and laptop: Home, Stock',()=>{const b=app();const side=b.$$('#sideNav .nav-item').map(x=>x.textContent);const bottom=b.$$('#bottomNav button').map(x=>x.textContent);
+  return side.includes('Home')&&side.includes('Stock')&&bottom.includes('Home')&&bottom.includes('Stock')&&!side.includes('Dashboard')&&!side.includes('Inventory')&&b.$('#pageTitle').textContent==='Home';});
+T('M4: "Check in" everywhere: Home, Orders, the customer, the dialog',()=>{const b=app();const h=b.$('#v-dashboard [data-action="new-order"]').textContent;b.go('orders');const o=b.$('#v-orders [data-action="new-order"]').textContent;
+  b.go('customers');b.click('[data-action="open-customer"][data-id="c1"]');const f=b.$('#panelFoot [data-action="new-order"]').textContent;b.click('#panelFoot [data-action="new-order"]');
+  return h==='Check in'&&o==='Check in'&&f==='Check in Tan’s car'&&b.$('#modalTitle').textContent==='Check in'&&!/New order/.test(b.d.body.textContent);});
+T('M6: "Labour" on the quote, its dialog and Reports; never "Labor"',()=>{const b=app();b.openOrder('WO-1047');b.tab('items');const btn=b.$('[data-action="add-labor"]');const ok1=!btn||btn.textContent.includes('Labour');
+  b.go('reports');const r=b.$('#v-reports').textContent;const b2=real();job(b2);b2.click('[data-action="add-labor"]');const t=b2.$('#modalTitle').textContent;b2.click('[data-action="close-modal"]');
+  return ok1&&r.includes('Parts vs labour')&&!/Labor/.test(r)&&t==='Add labour';});
+T('M5: the buttons say what they do: Send quote, Customer approved / declined',()=>{const b=real();job(b);b.click('[data-action="add-labor"]');b.set('service','__custom');b.F('name').value='W';b.F('price').value='50';b.submit();const s=b.$('[data-action="send-quote"]').textContent;
+  b.click('[data-action="send-quote"]');b.submit();return s==='Send quote'&&b.$('[data-action="approve-quote"]').textContent==='Customer approved'&&b.$('[data-action="decline-quote"]').textContent==='Customer declined';});
+T('No script errors',()=>{const b=app();b.click('#v-dashboard [data-action="new-order"]');b.click('#ciNewCust');b.click('[data-unpick]');b.click('[data-action="close-modal"]');return b.errs.length===0;});
+}
+
+S('91 Round 6: Send quote really sends: WhatsApp or print, then marked sent (B, M5)');
+{
+const {real,job,labour}=R6;
+const ready=(tax)=>{const b=real(tax);const id=job(b,{phone:'9700 5555'});labour(b,100);return [b,id];};
+T('Send quote opens a choice; nothing is marked sent until one is made',()=>{const [b,id]=ready();b.click('[data-action="send-quote"]');return b.modalOpen()&&b.$('#modalTitle').textContent==='Send quote'&&b.order(id).quoteStatus==='draft';});
+T('WhatsApp: a wa.me link to +65 9700 5555 with the job no. and the total',()=>{const [b,id]=ready(9);b.click('[data-action="send-quote"]');const h=b.$('#sqWa').getAttribute('href');const txt=decodeURIComponent(h.split('?text=')[1]);
+  return h.startsWith('https://wa.me/6597005555?text=')&&txt.includes(id)&&txt.includes('total $109')&&txt.includes('(incl. GST 9%)');});
+T('Tapping WhatsApp marks it sent, with when and how',()=>{const [b,id]=ready();b.click('[data-action="send-quote"]');b.click('#sqWa');const o=b.order(id);return !b.modalOpen()&&o.quoteStatus==='sent'&&!!o.quoteSentAt&&o.log.some(l=>l.x.includes('on WhatsApp to 9700 5555'));});
+T('Print or save as PDF marks it sent and opens the quotation',()=>{const [b,id]=ready();b.click('[data-action="send-quote"]');b.click('[data-action="send-print"]');return b.order(id).quoteStatus==='sent'&&b.$('#docWrap').classList.contains('open')&&b.$('#docBody').textContent.includes('Quotation '+id);});
+T('Mark as sent (in person or by phone) marks it sent',()=>{const [b,id]=ready();b.click('[data-action="send-quote"]');b.submit();return b.order(id).quoteStatus==='sent'&&b.toast()==='Quote marked as sent';});
+T('Another contact: the link and the greeting follow the one picked',()=>{const b=real();R5.job(b,{phone:'9700 6000'});const c=b.db().customers.slice(-1)[0];b.click('[data-action="close-panel"]');b.go('customers');b.click(`[data-action="open-customer"][data-id="${c.id}"]`);b.click('[data-action="edit-customer"]');
+  b.click('#modalForm [data-action="phone-add"]');b.$('[name="contactMore"]').value='Mei Ling';b.$('[name="phoneMore"]').value='9700 6001';b.submit();const id=b.db().orders.slice(-1)[0].id;b.openOrder(id);b.tab('items');labour(b,80);
+  b.click('[data-action="send-quote"]');b.change(b.$('#sqTo'),'1');const h=b.$('#sqWa').getAttribute('href');return h.startsWith('https://wa.me/6597006001?')&&b.$('#sqMsg').value.startsWith('Hi Mei Ling,');});
+T('QA #9: a technician cannot send a quote, even by a forced click',()=>{const d=app().db();const o=d.orders.find(x=>x.id==='WO-1043');o.quoteStatus='draft';const b=app({[DBKEY]:JSON.stringify(d)},{anon:true});b.login('marcus.lee','tech123');
+  b.openOrder('WO-1043');b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="send-quote"></button>');b.click('#x');return !b.modalOpen()&&b.order('WO-1043').quoteStatus==='draft'&&b.toast()==='Ask an advisor to send the quote';});
+T('No script errors',()=>{const [b]=ready(9);b.click('[data-action="send-quote"]');b.click('#sqWa');return b.errs.length===0;});
+}
+
+S('92 Round 6: a receipt or tax invoice after payment (A)');
+{
+const {real,job,labour,pay,tx}=R6;
+const paid=(tax,f={})=>{const b=real(tax);const id=job(b);labour(b,100);pay(b,f);return [b,id];};
+T('Tax 9%: a "Tax invoice" button, and the document shows what was paid, how and when',()=>{const [b,id]=paid(9,{method:'PayNow'});b.openOrder(id);const btn=b.$('#panelFoot [data-action="receipt"]');if(!btn)return false;b.click(btn);const t=tx(b,'#docBody');const o=b.order(id);
+  return btn.textContent==='Tax invoice'&&b.$('#docTitle').textContent==='Tax invoice'&&t.includes('Tax invoice '+id)&&t.includes('Paid $109 by PayNow on ')&&t.includes('Amount before GST$100')&&t.includes('GST 9%$9')&&t.includes('Total incl. GST$109')&&t.includes('Amount paid (PayNow)$109')&&o.payment.amount===109;});
+T('Accountant: subtotal, discount, GST and total match the stored payment',()=>{const b=real(9);const id=job(b);labour(b,200);const disc=b.$('[data-action="discount"]');b.change(disc,'20');pay(b);b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');const t=tx(b,'#docBody'),p=b.order(id).payment;
+  return t.includes('Subtotal$200')&&t.includes('Discount− $20')&&t.includes('Amount before GST$180')&&t.includes('GST 9%$16.20')&&t.includes('Total incl. GST$196.20')&&p.amount===196.2&&t.includes('Amount paid (Card)$196.20');});
+T('Tax 0: it is a "Receipt", with no GST line',()=>{const [b,id]=paid();b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');const t=tx(b,'#docBody');return b.$('#docTitle').textContent==='Receipt'&&!t.includes('GST')&&t.includes('Paid $100 by ');});
+T('Money not in yet: "Invoice", "Not paid yet: $100 due"',()=>{const b=real();const id=job(b);labour(b,100);b.click('[data-action="send-quote"]');b.submit();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');b.F('settled').value='no';b.submit();
+  b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');return b.$('#docTitle').textContent==='Invoice'&&tx(b,'#docBody').includes('Not paid yet: $100 due');});
+T('It can be sent on WhatsApp, with the amount',()=>{const [b,id]=paid(9);b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');const a=b.$('#docShare');return !a.hidden&&decodeURIComponent(a.getAttribute('href')).includes('Tax invoice '+id)&&decodeURIComponent(a.getAttribute('href')).includes('$109 paid by');});
+T('Once paid, the quotation no longer says "Valid until"',()=>{const [b,id]=paid(9);b.openOrder(id);b.tab('items');b.click('[data-action="preview-quote"]');const t=tx(b,'#docBody');return !t.includes('Valid until')&&!t.includes('valid for')&&t.includes('Paid ');});
+T('Someone who cannot see prices gets no receipt, even by a forced click',()=>{const d=app().db();const o=d.orders.filter(x=>x.payment).sort((x,y)=>y.createdAt.localeCompare(x.createdAt))[0];o.technicianId='s4';const b=app({[DBKEY]:JSON.stringify(d)},{anon:true});b.login('marcus.lee','tech123');b.openOrder(o.id);
+  b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="receipt"></button>');b.click('#x');return !b.$('#panelFoot [data-action="receipt"]')&&!b.$('#docWrap').classList.contains('open');});
+T('No script errors',()=>{const [b,id]=paid(9);b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');b.click('[data-action="close-doc"]');return b.errs.length===0;});
+}
+
+S('93 Round 6: a quoted part short of stock warns (C); new workshop wording (D)');
+{
+const {real,job,tx}=R6;
+T('C: picking a part with none in stock says so in the dialog',()=>{const b=real();job(b);b.click('[data-action="add-part"]');const w=b.$('#apStock');return !w.hidden&&w.textContent.startsWith('None in stock. You can quote it, but order it before the customer approves');});
+T('C: the line on the quote keeps saying it: "Only 0 in stock"',()=>{const b=real();job(b);b.click('[data-action="add-part"]');b.F('price').value='20';b.submit();return tx(b,'#panelBody').includes('Only 0 in stock');});
+T('C: a part with enough stock shows no warning',()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.checkAll();b.click('[data-action="finish-insp"]');b.tab('items');b.click('[data-action="add-part"]');b.set('sku','OIL-5W30');return b.$('#apStock').hidden;});
+T('D: the box says it adds parts, services and suppliers, names only',()=>{const b=app(null,{anon:true});b.click('[data-action="setup-shop"]');const t=b.$('#modalBody').textContent;return t.includes('Start with basic lists: 10 parts, 10 services and 3 suppliers (names only; you add your prices and count your stock)')&&!t.includes('demo’s prices')&&t.includes('services (your labour charges) with no price');});
+T('D: the 10 service names are kept, with no price',()=>{const b=real();const sv=b.db().settings.services;return sv.length===10&&sv.every(x=>x.price===0);});
+}
+
+S('94 Round 6: several contacts per customer, and v9 upgrades to v10 (E)');
+{
+const RAW9=fs.readFileSync(path.join(__dirname,'fixtures','v9-ad99e12d.json'),'utf8');const V9=JSON.parse(RAW9);
+const KEY9=DBKEY.replace(/_v\d+/,'_v9'),KEY8=DBKEY.replace(/_v\d+/,'_v8');
+const open9=(extra={})=>app(Object.assign({[KEY9]:RAW9},extra),{session:session(V9.staff[0].id)});
+T('A v9 workshop opens signed in as v10, nothing reseeded',()=>{const b=open9();const d=b.db();return b.authed()&&d.v===10&&d.customers.length===2&&d.orders.length===V9.orders.length&&d.settings.appName===V9.settings.appName;});
+T('Phones become contacts: a person\'s number, a company\'s contact person and both numbers',()=>{const d=open9().db();const p=d.customers[0],c=d.customers[1];
+  return JSON.stringify(p.contacts)==='[{"name":"","phone":"9123 4567"}]'&&JSON.stringify(c.contacts)==='[{"name":"Mr Ong","phone":"6123 0001"},{"name":"","phone":"9123 0002"}]'&&!('phones' in c)&&!('contact' in c);});
+T('Items, payments, stock and movements are unchanged',()=>{const d=open9().db();return JSON.stringify(d.orders.map(o=>[o.id,o.items,o.discount,o.payment]))===JSON.stringify(V9.orders.map(o=>[o.id,o.items,o.discount,o.payment]))&&JSON.stringify(d.inventory)===JSON.stringify(V9.inventory)&&JSON.stringify(d.movements)===JSON.stringify(V9.movements);});
+T('The v9 copy is left exactly as it was (the rollback copy)',()=>{const b=open9();b.go('customers');return b.storage()[KEY9]===RAW9;});
+// S4: the v10 copy, opened and saved again by this build, is the same byte for byte
+// apart from the one change made; every customer has the optional address ("" when none).
+const rename=(b,n)=>{b.setTab('general');b.click('[data-action="app-name"]');b.F('name').value=n;b.submit();};
+T('Upgrading twice changes nothing (saved again it is the same, bar the change made); every customer gets an address, "" when none; a v10 copy already saved wins',()=>{const b=open9();const once=b.storage()[DBKEY];const c=app(b.storage(),{session:session(V9.staff[0].id)});rename(c,'On v10');const d=c.db();
+  const same=JSON.stringify(Object.assign({},d,{settings:Object.assign({},d.settings,{appName:V9.settings.appName})}))===once;const e=app(Object.assign(c.storage(),{[DBKEY]:JSON.stringify(d)}),{session:session(V9.staff[0].id)});
+  return same&&JSON.parse(once).customers.every(x=>x.address==='')&&e.db().settings.appName==='On v10';});
+T('S4: the v9 copy stays byte-identical after a save on v10',()=>{const b=open9();rename(b,'Saved on v10');const st=b.storage();return st[KEY9]===RAW9&&JSON.parse(st[DBKEY]).settings.appName==='Saved on v10';});
+T('An address already on a customer is kept by the upgrade, and survives a second one',()=>{const v=JSON.parse(RAW9);v.customers[1].address='10 Ubi Crescent';const b=app({[KEY9]:JSON.stringify(v)},{session:session(V9.staff[0].id)});const c=app(b.storage(),{session:session(V9.staff[0].id)});rename(c,'Again');return c.db().customers[1].address==='10 Ubi Crescent'&&c.db().customers[0].address==='';});
+T('A v10 copy that cannot be read falls back to the v9 copy, and says so',()=>{const b=open9({[DBKEY]:'{broken'});return b.db().v===10&&b.db().customers.length===2&&b.toast()==='Restored from the copy before the upgrade, because the newer copy could not be read.';});
+T('A v8-only browser still upgrades (v8 to v10) and keeps the v8 copy',()=>{const RAW8=fs.readFileSync(path.join(__dirname,'fixtures','v8-acf8afc3.json'),'utf8');const b=app({[KEY8]:RAW8},{session:session(JSON.parse(RAW8).staff[0].id)});return b.db().v===10&&JSON.stringify(b.db().customers[0].contacts)==='[{"name":"","phone":"9123 4567"}]'&&b.storage()[KEY8]===RAW8;});
+T('"Remove the old copy" removes the v9 and v8 copies once v10 is saved',()=>{const RAW8=fs.readFileSync(path.join(__dirname,'fixtures','v8-acf8afc3.json'),'utf8');const b=open9({[KEY8]:RAW8});b.setTab('general');b.click('[data-action="remove-old-copy"]');const st=b.storage();return !st[KEY9]&&!st[KEY8]&&JSON.parse(st[DBKEY]).v===10;});
+T('S4: a failed removal with both old copies there keeps v10 and both old copies byte-identical',()=>{const RAW8=fs.readFileSync(path.join(__dirname,'fixtures','v8-acf8afc3.json'),'utf8');const a=open9({[KEY8]:RAW8});const st=a.storage();
+  const quota=limit=>w=>{const P=w.Storage.prototype,set=P.setItem;P.setItem=function(k,v){if(this===w.localStorage){let used=0;for(let i=0;i<this.length;i++){const kk=this.key(i);if(kk!==k)used+=kk.length+this.getItem(kk).length;}if(used+String(k).length+String(v).length>limit)throw new w.DOMException('The quota has been exceeded.','QuotaExceededError');}return set.call(this,k,v);};};
+  const room=Object.keys(st).reduce((n,k)=>n+k.length+st[k].length,0)+50;const b=app(st,{session:session(V9.staff[0].id),before:quota(room)});b.openOrder('WO-1002');b.tab('notes');
+  // more than both old copies free (about 19 KB), so even with them gone v10 does not fit
+  for(let i=0;i<60;i++){b.$('#noteText').value='x'.repeat(500);b.click('[data-action="add-note"]');}const good=b.storage()[DBKEY];
+  b.setTab('general');b.click('[data-action="remove-old-copy"]');const s2=b.storage();return good===st[DBKEY]&&s2[DBKEY]===good&&s2[KEY9]===RAW9&&s2[KEY8]===RAW8&&b.toast().startsWith('There is still not enough room, so nothing was removed.');});
+T('S4: check-in, same phone as another customer: the warning, then press again saves exactly +1 customer and +1 job',()=>{const b=app();const other=b.db().customers[0],n=b.db().customers.length,j=b.db().orders.length;b.go('orders');b.click('#v-orders [data-action="new-order"]');b.newCust();
+  b.F('cname').value='Tan Junior';b.F('cphone').value=other.contacts[0].phone;b.F('plate').value='JNR 1 A';b.F('model').value='Vios';b.F('mileage').value='1200';b.submit();const warned=b.modalOpen()&&b.err().startsWith('Check: ')&&b.db().customers.length===n&&b.db().orders.length===j;
+  b.submit();const d=b.db();return warned&&!b.modalOpen()&&d.customers.length===n+1&&d.orders.length===j+1&&d.customers.filter(c=>c.name==='Tan Junior').length===1&&d.orders.filter(o=>o.customerId===d.customers.find(c=>c.name==='Tan Junior').id).length===1;});
+const addFam=(b)=>{b.go('customers');b.click('#v-customers [data-action="new-customer"]');b.F('name').value='Lee Family';b.F('phone').value='9300 0001';b.click('#modalForm [data-action="phone-add"]');b.$('[name="contactMore"]').value='Lee Mei Ling';b.$('[name="phoneMore"]').value='9300 0002';b.click('#modalForm [data-action="phone-add"]');b.$$('[name="contactMore"]')[1].value='Lee Jun';b.$$('[name="phoneMore"]')[1].value='9300 0003';b.F('plate').value='FAM 1 A';b.F('model').value='Toyota Sienta';b.submit();return b.db().customers.find(c=>c.name==='Lee Family');};
+T('Add customer with three contacts, each a name and a phone',()=>{const b=app();const c=addFam(b);return !!c&&JSON.stringify(c.contacts)==='[{"name":"","phone":"9300 0001"},{"name":"Lee Mei Ling","phone":"9300 0002"},{"name":"Lee Jun","phone":"9300 0003"}]';});
+T('Check-in finds the car by any contact\'s name or phone, and says which contact',()=>{const b=app();addFam(b);b.click('[data-action="close-panel"]');b.go('orders');b.click('#v-orders [data-action="new-order"]');const q=t=>{const i=b.$('#mCustQ');i.value=t;i.dispatchEvent(new b.w.Event('input',{bubbles:true}));return b.$$('#mCustHits .hit').map(h=>h.textContent);};
+  const byName=q('mei ling'),byPhone=q('93000003');return byName[0]==='Lee Family · 9300 0001 · FAM 1 A · contact Lee Mei Ling · 9300 0002'&&byPhone[0].includes('contact Lee Jun · 9300 0003');});
+T('The customer list finds them by a contact too',()=>{const b=app();const c=addFam(b);return custSearch(b,'Lee Jun').includes(c.id)&&custSearch(b,'9300 0002').includes(c.id);});
+T('The same phone on another customer warns, and saves when pressed again',()=>{const b=app();const other=b.db().customers[0];b.go('customers');b.click('#v-customers [data-action="new-customer"]');b.F('name').value='Tan Senior';b.F('phone').value=other.contacts[0].phone;b.F('plate').value='DAD 1 A';b.F('model').value='Camry';b.submit();
+  const warned=b.modalOpen()&&b.err().startsWith('Check: '+other.contacts[0].phone+' is also on '+other.name+'.');b.submit();return warned&&!b.modalOpen()&&b.db().customers.filter(c=>c.contacts.some(k=>k.phone===other.contacts[0].phone)).length===2;});
+T('The same number twice on one customer is still refused',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');b.F('name').value='Twice';b.F('phone').value='9300 7777';b.click('#modalForm [data-action="phone-add"]');b.$('[name="phoneMore"]').value='9300 7777';b.F('plate').value='TWC 1 A';b.F('model').value='X';b.submit();return b.modalOpen()&&b.err()==='The number 9300 7777 is in twice.';});
+T('A contact with a name and no phone is refused',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');b.F('name').value='No Phone';b.F('phone').value='9300 8888';b.click('#modalForm [data-action="phone-add"]');b.$('[name="contactMore"]').value='Driver';b.F('plate').value='NPH 1 A';b.F('model').value='X';b.submit();return b.modalOpen()&&b.err()==='Add a phone number for Driver, or remove that row.';});
+T('A company\'s first contact is its contact person, shown beside the name',()=>{const b=app();b.go('customers');b.click('#v-customers [data-action="new-customer"]');b.set('type','company');b.F('name').value='Lim Transport';b.F('contact').value='Ms Goh';b.F('phone').value='6300 1000';b.F('plate').value='LT 1 A';b.F('model').value='Van';b.submit();return b.$('#panelTitle').textContent==='Lim Transport (Ms Goh)';});
+T('No script errors',()=>{const b=open9();b.go('customers');b.click('[data-action="open-customer"]');b.click('[data-action="edit-customer"]');b.submit();return b.errs.length===0;});
+}
+
+S('95 Round 6: QA shoulds #3 #5 #8 #9 #10 #11 #12 and nice #13-#16');
+{
+const {real,job,labour,adjust,pop,tx}=R6;
+const expired=()=>{const b=real();const id=job(b);labour(b,100);b.click('[data-action="send-quote"]');b.submit();const d=b.db();const o=d.orders.find(x=>x.id===id);o.quoteSentAt=new Date(Date.now()-20*86400000).toISOString();const c=app({[DBKEY]:JSON.stringify(d)},{session:session(d.staff[0].id)});c.openOrder(id);c.tab('items');return [c,id];};
+T('#3: a quote sent 20 days ago (valid 14) says it expired',()=>{const [b]=expired();return tx(b,'#panelBody .hint').includes('Expired on ');});
+T('#3: the printed quote says "Expired on", not "Valid until"',()=>{const [b]=expired();b.click('[data-action="preview-quote"]');const t=tx(b,'#docBody');return t.includes('Expired on ')&&!t.includes('Valid until');});
+T('#3: approving an expired quote asks first; "No" leaves it as it was',()=>{const [b,id]=expired();let asked='';b.w.confirm=m=>{asked=m;return false;};b.click('[data-action="approve-quote"]');return asked.startsWith('This quote expired on ')&&b.order(id).quoteStatus==='sent';});
+T('#3: "Yes" records the approval',()=>{const [b,id]=expired();b.w.confirm=()=>true;b.click('[data-action="approve-quote"]');return b.order(id).quoteStatus==='approved';});
+T('#5: views, panels and dialogs get history entries',()=>{const b=app();b.go('orders');const v=b.w.history.state;b.openOrder('WO-1047');const p=b.w.history.state;b.click('[data-action="edit-order"]');const m=b.w.history.state;return v.nx==='view'&&v.v==='orders'&&p.nx==='panel'&&m.nx==='modal';});
+T('#5: Back closes the dialog, then the job, then goes to the view before',()=>{const b=app();b.go('orders');b.openOrder('WO-1047');b.click('[data-action="edit-order"]');pop(b,{nx:'panel',v:'orders'});const a=!b.modalOpen()&&b.$('#panel').classList.contains('open');
+  pop(b,{nx:'view',v:'orders'});const c=!b.$('#panel').classList.contains('open')&&b.$('#v-orders').classList.contains('active');pop(b,{nx:'view',v:'dashboard'});return a&&c&&b.$('#v-dashboard').classList.contains('active');});
+T('#8: an advisor reaches Stock → Add part and adds stock that came in',()=>{const b=app(null,{anon:true});b.login('priya.nair','advisor123');b.go('inventory');const btn=b.$('[data-action="new-part"]');const before=b.part('OIL-5W30').stock;b.click(btn);
+  const i=b.$('#npName');i.value='5w-30';i.dispatchEvent(new b.w.Event('input',{bubbles:true}));b.click('#npHits [data-pick="OIL-5W30"]');b.F('stock').value='4';b.submit();return btn.hasAttribute('data-purchase')&&!btn.hasAttribute('data-cost')&&b.part('OIL-5W30').stock===before+4;});
+T('#9: a forced discount from a technician is refused',()=>{const b=app(null,{anon:true});b.login('marcus.lee','tech123');const o=b.db().orders.find(x=>x.stage==='quotation'&&x.technicianId==='s4'&&x.items.length);b.openOrder(o.id);
+  b.d.body.insertAdjacentHTML('beforeend','<input id="x" data-action="discount">');b.change(b.$('#x'),'14');return (b.order(o.id).discount||0)===(o.discount||0)&&b.toast()==='Ask an advisor to set a discount';});
+T('#9: "Mark work done" only while in service, never an error',()=>{const b=app();b.openOrder('WO-1047');b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="work-done"></button>');b.click('#x');return b.order('WO-1047').stage==='reception'&&b.errs.length===0&&b.toast().startsWith('Work can be marked done only while');});
+T('#10: an empty workshop says "No customers yet", with an Add button',()=>{const b=real();b.go('customers');return tx(b,'#v-customers .empty').startsWith('No customers yet.')&&!!b.$('#v-customers .empty [data-action="new-customer"]');});
+T('#10: with no parts at all, "No parts yet"',()=>{const b=app(null,{anon:true});b.click('[data-action="setup-shop"]');b.F('catalogue').checked=false;b.F('shop').value='Bare Motors';b.F('owner').value='Ah Seng';b.F('username').value='ah.seng';b.F('password').value='ahseng123';b.F('confirm').value='ahseng123';b.submit();b.go('inventory');return tx(b,'#v-inventory .empty').startsWith('No parts yet.');});
+T('#11: day one, no part says Reorder and nothing is suggested',()=>{const b=real();b.go('inventory');const t=tx(b,'#v-inventory');b.go('insights');const sug=b.$('#v-insights [data-action="new-po"][data-suggest="1"]');b.go('dashboard');return !t.includes('Reorder')&&t.includes('Not counted yet')&&!sug&&!b.$('#v-dashboard [data-action="new-po"][data-low="1"]');});
+T('#11: once counted at 0, it says Reorder',()=>{const b=real();const sku=b.db().inventory[0].sku;adjust(b,sku,0);return tx(b,'#v-inventory').includes('Reorder')&&b.db().inventory[0].counted===true;});
+T('#12: Reports explains parts + labour vs revenue with the discount',()=>{const b=real();const id=job(b);labour(b,100);b.change(b.$('[data-action="discount"]'),'10');R6.pay(b);b.go('reports');return tx(b,'#mixCard').includes('Parts and labour are the lines as priced: $100. Discounts and points used (−$10) bring that to the revenue of $90.');});
+T('#13: an empty chart has no "$1" axis',()=>{const b=real();b.go('dashboard');const ax=b.$$('#v-dashboard .cols-grid em').map(e=>e.textContent);return ax.length>0&&!ax.includes('$1');});
+T('#14: a chassis no. with dashes or spaces is the same car',()=>{const b=app();b.go('customers');b.click('[data-action="open-customer"][data-id="c1"]');b.click('[data-action="add-vehicle"]');b.F('plate').value='CH 1 A';b.F('model').value='X';b.F('chassis').value='NZE141-1234567';b.submit();
+  b.click('[data-action="add-vehicle"]');b.F('plate').value='CH 2 A';b.F('model').value='Y';b.F('chassis').value='NZE141 1234567';b.submit();return b.modalOpen()&&b.err().startsWith('Chassis no. ');});
+T('#15: a supplier is saved without a phone',()=>{const b=real();b.go('inventory');b.click('[data-action="inv-tab"][data-tab="suppliers"]');b.click('[data-action="edit-supplier"]');b.F('name').value='Renamed Supply';b.submit();return b.db().suppliers.some(s=>s.name==='Renamed Supply'&&s.phone==='');});
+T('#16: empty reports show "—", not "0%" or "0 of 0"',()=>{const b=real();b.go('reports');const t=tx(b,'#v-reports');return !t.includes('0 of 0')&&!t.includes('Margin 0%')&&t.includes('No quote answered yet');});
+T('S5: the job\'s quote tab is "Quote" with its count; S8: "1 paid job", not "1 paid jobs"',()=>{const b=real();const id=job(b);labour(b,50);const tab=b.$('[data-action="order-tab"][data-tab="items"]').textContent;R6.pay(b);b.go('reports');return tab==='Quote1'&&b.$$('#v-reports .kpi')[0].querySelector('.foot').textContent==='1 paid job';});
+T('S2: the phone tab bar is Home, Orders, Customers, Stock and More',()=>{const b=app();const t=b.$$('#bottomNav button').map(x=>x.textContent);b.click('#bottomNav [data-action="more-menu"]');const m=b.$$('#moreSheet [data-action="goto"]').map(x=>x.dataset.view);
+  return JSON.stringify(t)==='["Home","Orders","Customers","Stock","More"]'&&b.d.body.classList.contains('more-open')&&JSON.stringify(m)==='["car","reports","insights","settings"]';});
+T('S6: each field\'s label points at its box',()=>{const b=app();b.click('#v-dashboard [data-action="new-order"]');const ls=b.$$('#modalBody .field > label[for]');return ls.length>=5&&ls.every(l=>!!b.d.getElementById(l.getAttribute('for')));});
+T('S6: the inspection choice is not by colour only (aria-pressed and a tick)',()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="start-insp"]');b.click('[data-action="insp-set"][data-i="0"][data-s="good"]');const on=b.$('[data-action="insp-set"][data-i="0"][data-s="good"]');return on.getAttribute('aria-pressed')==='true'&&on.textContent.startsWith('✓');});
+T('No script errors',()=>{const [b]=expired();b.go('reports');b.go('inventory');b.go('customers');return b.errs.length===0;});
+}
+
+S('96 Round 6 fixes: M1, G1-G3, K, F, S1, S3 and nits');
+{
+const {real,job,labour,tx}=R6;
+const toPay=b=>{b.sendQuote();b.click('[data-action="approve-quote"]');b.click('[data-action="work-done"]');b.click('[data-action="take-payment"]');};
+const payNow=(b,f={})=>{toPay(b);for(const k in f)b.F(k).value=f[k];b.F('settled').value='yes';b.submit();};
+const payLater=b=>{toPay(b);b.F('settled').value='no';b.submit();};
+const receipt=(b,id)=>{b.openOrder(id);b.click('#panelFoot [data-action="receipt"]');const body=b.$('#docBody');const q=s=>[...body.querySelectorAll(s)].map(e=>e.textContent.trim());
+  return {title:b.$('#docTitle').textContent,head:q('.qd-head .qd-sub'),cust:q('.qd-parties > div:first-child p'),warn:q('.hint.warn'),warnNoPrint:!!body.querySelector('.hint.warn.no-print'),rows:[...body.querySelectorAll('.qd-totals > div')].map(r=>[...r.children].map(x=>x.textContent.trim()).join(' ')),text:body.textContent};};
+const quoteDoc=(b,id)=>{b.openOrder(id);b.tab('items');b.click('[data-action="preview-quote"]');const body=b.$('#docBody');const r={meta:[...body.querySelectorAll('.qd-meta p')].map(p=>p.textContent).join(' | '),foot:body.querySelector('.qd-foot').textContent};b.click('[data-action="close-doc"]');return r;};
+const shopAddr=(b,addr)=>{b.setTab('general');b.click('[data-action="shop-details"]');b.F('address').value=addr;b.submit();};
+const money=(b,f)=>{b.setTab('general');b.click('[data-action="money-rules"]');for(const k in f)b.F(k).value=f[k];b.submit();return b.err();};
+const editAddr=(b,cid,addr)=>{b.go('customers');b.click(`[data-action="open-customer"][data-id="${cid}"]`);b.click('[data-action="edit-customer"]');b.F('address').value=addr;b.submit();};
+const RAW9=fs.readFileSync(path.join(__dirname,'fixtures','v9-ad99e12d.json'),'utf8');const V9=JSON.parse(RAW9);const KEY9=DBKEY.replace(/_v\d+/,'_v9'),KEY8=DBKEY.replace(/_v\d+/,'_v8');
+const open9=(o={})=>app({[KEY9]:RAW9},Object.assign({session:session(V9.staff[0].id)},o));
+// M1
+T('M1: the quotation of a bill not paid yet says "Invoiced <date>, not paid yet", never "Paid"',()=>{const b=real(9);const id=job(b);labour(b,100);payLater(b);const q=quoteDoc(b,id);
+  return /Invoiced [A-Z][a-z]+ \d+, \d{4}, not paid yet|Invoiced \d+ [A-Z][a-z]+ \d{4}, not paid yet/.test(q.meta)&&!/Paid/.test(q.meta)&&!/Paid:/.test(q.foot)&&q.foot.endsWith('Not paid yet: see the invoice for what is due.');});
+T('M1: once the money is in, the quotation says "Paid <date>" and points to the receipt',()=>{const b=real(9);const id=job(b);labour(b,100);payLater(b);b.openOrder(id);b.click('#panelFoot [data-action="settle-payment"]');const q=quoteDoc(b,id);
+  return /\| Paid /.test(q.meta)&&!/not paid yet/.test(q.meta)&&q.foot.endsWith('Paid: see the receipt for what was charged.');});
+// G1
+T('G1: Money and quotes has its own "GST registration no." box',()=>{const b=real();b.setTab('general');b.click('[data-action="money-rules"]');const f=b.F('gstNo');return !!f&&b.$(`label[for="${f.id}"]`).textContent==='GST registration no.';});
+T('G1: a tax rate above 0 is refused while the number is empty, and nothing changes',()=>{const b=real();const e=money(b,{taxRate:'9'});return e==='Add the GST registration no. before charging GST, or set the rate to 0.'&&b.modalOpen()&&b.db().settings.money.taxRate===0;});
+T('G1: with the number the rate saves; the number is kept and shown in Settings',()=>{const b=real();const e=money(b,{taxRate:'9',gstNo:' M2-1234567-8 '});const m=b.db().settings.money;return e===''&&!b.modalOpen()&&m.taxRate===9&&m.gstNo==='M2-1234567-8'&&tx(b,'#v-settings [data-gstno]').includes('M2-1234567-8');});
+T('G1: rate 0 needs no number',()=>{const b=real();const e=money(b,{taxRate:'0',taxLabel:'GST'});return e===''&&!b.modalOpen();});
+T('G1: the tax invoice prints "GST Reg. No.: M2-1234567-8" right under the workshop address',()=>{const b=real(9);shopAddr(b,'1 Ubi Avenue 3');const id=job(b);labour(b,100);payNow(b);const r=receipt(b,id);
+  return r.title==='Tax invoice'&&r.head[0]==='1 Ubi Avenue 3'&&r.head[1]==='GST Reg. No.: M2-1234567-8'&&r.warn.length===0;});
+T('G1: GST charged but no number (a workshop from before): "Receipt", a screen-only note, no reg. line',()=>{const b=open9();const r=receipt(b,'WO-1001');
+  return r.title==='Receipt'&&r.warnNoPrint&&r.warn[0]==='A tax invoice shows the workshop’s GST registration no. Until it is set in Settings → General → Money and quotes, this prints as a receipt.'&&!r.head.some(x=>/Reg\. No\./.test(x))&&r.rows.includes('GST 9% $25.20');});
+T('G1: the same bill not paid yet is an "Invoice"',()=>{const v=JSON.parse(RAW9);v.orders[0].payment.settled=false;delete v.orders[0].payment.settledAt;const b=app({[KEY9]:JSON.stringify(v)},{session:session(V9.staff[0].id)});return receipt(b,'WO-1001').title==='Invoice';});
+T('G1: once the number is set, that older bill prints as a "Tax invoice" with the number',()=>{const b=open9();money(b,{gstNo:'M2-1234567-8'});const r=receipt(b,'WO-1001');return r.title==='Tax invoice'&&r.head.includes('GST Reg. No.: M2-1234567-8');});
+T('G1: Settings says the number is not set while GST is charged',()=>{const b=open9();b.setTab('general');return tx(b,'#v-settings [data-gstno]').includes('Not set: bills print as receipts, not tax invoices');});
+T('G1: the old box is the business registration (UEN), and its placeholder is not a GST no.',()=>{const b=app();b.setTab('general');const t=tx(b,'#v-settings');b.click('[data-action="shop-details"]');const f=b.F('regNo');
+  return b.$(`label[for="${f.id}"]`).textContent==='Business registration no. (UEN)'&&f.placeholder==='201912345K'&&t.includes('Business registration no. (UEN)')&&b.$('#modalBody').textContent.includes('Your GST registration no. goes in Money and quotes.');});
+// G2
+T('G2: Add customer takes an optional address; Edit shows and changes it',()=>{const b=app();addCust(b,{name:'Addr Co',phone:'9311 0001',plate:'ADR 1 A'});const c=b.db().customers.find(x=>x.name==='Addr Co');const blank=c.address==='';
+  editAddr(b,c.id,'  10 Ubi Crescent, #05-12  ');const c2=b.db().customers.find(x=>x.id===c.id);b.click('[data-action="edit-customer"]');const shown=b.F('address').value;b.click('[data-action="close-modal"]');
+  return blank&&c2.address==='10 Ubi Crescent, #05-12'&&shown==='10 Ubi Crescent, #05-12'&&tx(b,'#panelBody .cust-addr')==='10 Ubi Crescent, #05-12';});
+T('G2: a new customer at check-in can have one too',()=>{const b=app();b.go('orders');b.click('#v-orders [data-action="new-order"]');b.newCust();b.F('cname').value='Walk In Pte Ltd';b.F('cphone').value='9311 0002';b.F('caddress').value='2 Kaki Bukit Rd';b.F('plate').value='WLK 1 A';b.F('model').value='Hiace';b.F('mileage').value='100';b.submit();
+  return b.db().customers.find(x=>x.name==='Walk In Pte Ltd').address==='2 Kaki Bukit Rd';});
+T('G2: the address prints under the customer\'s name on the invoice',()=>{const b=real(9);const id=job(b);editAddr(b,b.order(id).customerId,'10 Ubi Crescent');b.openOrder(id);b.tab('items');labour(b,100);payNow(b);const r=receipt(b,id);return r.cust[1]==='10 Ubi Crescent';});
+T('G2: a tax invoice over $1,000 incl. GST with no address warns on screen only',()=>{const b=real(9);const id=job(b);labour(b,1000);payNow(b);const r=receipt(b,id);
+  return r.title==='Tax invoice'&&r.warnNoPrint&&r.warn[0]==='A tax invoice over $1,000 (incl. GST) shows the customer’s address. Add it to the customer (Edit), then open this again.';});
+T('G2: no warning at $1,000 or less, or once the address is there',()=>{const b=real(9);const id=job(b);labour(b,917);payNow(b);const r=receipt(b,id);b.click('[data-action="close-doc"]');
+  const id2=job(b);labour(b,1000);payNow(b);editAddr(b,b.order(id2).customerId,'3 Jalan Besar');const r2=receipt(b,id2);return r.rows.includes('Total incl. GST $999.53')&&r.warn.length===0&&r2.warn.length===0&&r2.cust[1]==='3 Jalan Besar';});
+// G3
+T('G3: the total row reads "Total incl. GST"; with no tax it stays "Total"',()=>{const b=real(9);const id=job(b);labour(b,100);payNow(b);const r=receipt(b,id);const c=real();const id2=job(c);labour(c,100);payNow(c);const r2=receipt(c,id2);
+  return r.rows.includes('Total incl. GST $109')&&r2.rows.includes('Total $100')&&!r2.text.includes('incl.');});
+// K
+T('K: the tax name and GST no. are kept with the payment, like the rate',()=>{const b=real(9);const id=job(b);labour(b,100);payNow(b);const p=b.order(id).payment;return p.taxRate===9&&p.taxLabel==='GST'&&p.gstNo==='M2-1234567-8';});
+T('K: renaming the tax or changing the number later leaves an old invoice as it was',()=>{const b=real(9);const id=job(b);labour(b,100);payNow(b);money(b,{taxLabel:'VAT',gstNo:'NEW-999'});const r=receipt(b,id);
+  return r.title==='Tax invoice'&&r.rows.includes('GST 9% $9')&&r.rows.includes('Amount before GST $100')&&r.rows.includes('Total incl. GST $109')&&r.head.includes('GST Reg. No.: M2-1234567-8')&&!r.text.includes('VAT')&&!r.text.includes('NEW-999');});
+// Accountant ruling 2026-12-23 (option a): a bill paid while no number was set stores gstNo "", which counts as not set;
+// once the number is added it prints as a tax invoice with it. Its figures never move, and nothing is written back to it.
+const noNo=()=>{const b=real();const st=b.storage();const d=JSON.parse(st[DBKEY]);d.settings.money=Object.assign({},d.settings.money,{taxLabel:'GST',taxRate:9});delete d.settings.money.gstNo;st[DBKEY]=JSON.stringify(d);return app(st,{session:session(d.staff.find(x=>x.role==='owner').id)});};
+const NOTE=k=>'A tax invoice shows the workshop’s GST registration no. Until it is set in Settings → General → Money and quotes, this prints as '+k+'.';
+const ROWS=['Amount before GST $100','GST 9% $9','Total incl. GST $109'];
+T('K: a bill paid with no number on file: "Receipt" with the note, then "Tax invoice" with the number once it is set; same rows',()=>{const b=noNo();const id=job(b);labour(b,100);payNow(b);const r0=receipt(b,id);b.click('[data-action="close-doc"]');
+  const set=money(b,{gstNo:GSTNO});const r1=receipt(b,id);const p=b.order(id).payment;
+  return r0.title==='Receipt'&&r0.warn[0]===NOTE('a receipt')&&!r0.head.some(x=>/Reg\. No\./.test(x))&&ROWS.every(x=>r0.rows.includes(x))&&set===''
+    &&r1.title==='Tax invoice'&&r1.head.includes('GST Reg. No.: M2-1234567-8')&&r1.warn.length===0&&JSON.stringify(r1.rows)===JSON.stringify(r0.rows)&&p.gstNo===''&&p.amount===109&&p.tax===9;});
+T('K: the same bill not paid yet: "Invoice" with the note, then "Tax invoice", Amount due $109',()=>{const b=noNo();const id=job(b);labour(b,100);payLater(b);const r0=receipt(b,id);b.click('[data-action="close-doc"]');
+  money(b,{gstNo:GSTNO});const r1=receipt(b,id);
+  return r0.title==='Invoice'&&r0.warn[0]===NOTE('an invoice')&&r0.rows.includes('Amount due $109')&&r1.title==='Tax invoice'&&r1.head.includes('GST Reg. No.: M2-1234567-8')&&r1.warn.length===0
+    &&JSON.stringify(r1.rows)===JSON.stringify(r0.rows)&&ROWS.every(x=>r1.rows.includes(x))&&r1.rows.includes('Amount due $109')&&b.order(id).payment.gstNo==='';});
+// (b) a warning only, in Take payment, while GST is charged with no number set
+const WARN=k=>'No GST registration no. is set, so this bill prints as '+k+', not a tax invoice, until an owner or manager adds it in Settings → General → Money and quotes.';
+T('Take payment warns under Amount due while GST is charged with no GST no.; "an invoice" when the money has not arrived',()=>{const b=noNo();job(b);labour(b,100);toPay(b);const w=b.$('#payGstNo');if(!w)return false;
+  const first=w.textContent,under=w.previousElementSibling&&w.previousElementSibling.querySelector('#payDue')!==null;b.set('settled','no');const owed=w.textContent;b.set('settled','yes');
+  return first===WARN('a receipt')&&under&&w.classList.contains('warn')&&owed===WARN('an invoice')&&w.textContent===WARN('a receipt');});
+T('No warning when a number is set, the rate is 0, or the GST no. rule is switched off',()=>{const none=b=>{const t=b.$('#modalBody').textContent;return b.modalOpen()&&!b.$('#payGstNo')&&!t.includes('registration no.');};
+  const a=real(9);job(a);labour(a,100);toPay(a);const c=real();job(c);labour(c,100);toPay(c);
+  const raw=RAW.replace('var INVOICE_RULES = {gstNo:true, custAddress:true};','var INVOICE_RULES = {gstNo:false, custAddress:true};');const s=app(null,{anon:true,raw});setupShop(s);s.setTab('general');s.click('[data-action="money-rules"]');s.F('taxRate').value='9';s.submit();job(s);labour(s,100);toPay(s);
+  return raw!==RAW&&s.db().settings.money.taxRate===9&&none(a)&&none(c)&&none(s);});
+T('The warning changes nothing saved: the payment is the same as one taken with the number set, bar the number',()=>{const pick=p=>JSON.stringify([Object.keys(p).sort(),p.method,p.amount,p.net,p.tax,p.taxRate,p.taxLabel,p.settled]);
+  const a=noNo();const ia=job(a);labour(a,100);toPay(a);const shown=!!a.$('#payGstNo');a.F('settled').value='yes';a.submit();const pa=a.order(ia).payment;
+  const c=real(9);const ic=job(c);labour(c,100);payNow(c);const pc=c.order(ic).payment;
+  return shown&&pick(pa)===pick(pc)&&pa.amount===109&&pa.net===100&&pa.tax===9&&pa.gstNo===''&&pc.gstNo===GSTNO&&a.order(ia).stage==='completed'&&a.errs.length===0;});
+// F
+const paidJob=b=>b.db().orders.filter(o=>o.stage==='completed'&&o.payment&&o.items.length>1).sort((x,y)=>y.createdAt.localeCompare(x.createdAt))[0];
+T('F: a forced remove on a paid job is refused, and its lines still add up to what was paid',()=>{const b=app();const o=paidJob(b);b.openOrder(o.id);b.d.body.insertAdjacentHTML('beforeend',`<button id="x" data-action="remove-item" data-item="${o.items[0].id}"></button>`);b.click('#x');const o2=b.order(o.id);
+  return o2.items.length===o.items.length&&b.toast()==='This job is paid, so its lines can\'t change'&&b.errs.length===0;});
+T('F: a paid job draws no bin on its lines',()=>{const b=app();const o=paidJob(b);b.openOrder(o.id);b.tab('items');return !b.$('#panelBody [data-action="remove-item"]');});
+T('F: a forced remove with no job open is refused, never an error',()=>{const b=app();b.d.body.insertAdjacentHTML('beforeend','<button id="x" data-action="remove-item" data-item="nope"></button>');b.click('#x');return b.errs.length===0&&b.toast()==='That line is no longer on this job';});
+T('F: on an open quote the bin still takes a line off',()=>{const b=real();const id=job(b);labour(b,40);labour(b,60);b.click(b.$$('#panelBody [data-action="remove-item"]')[0]);return b.order(id).items.length===1;});
+// S3
+const storageEv=(b,key,oldValue,newValue)=>b.w.dispatchEvent(new b.w.StorageEvent('storage',{key,oldValue,newValue}));
+T('S3: a tab still on the older version writing its copy warns: close it',()=>{const b=open9();b.go('orders');const v=JSON.parse(RAW9);v.settings.appName='Typed in the old tab';storageEv(b,KEY9,RAW9,JSON.stringify(v));return b.toast()==='An older version is open in another tab. Close it: what is done there is not saved here.';});
+T('S3: the round-4 copy (v8) the same',()=>{const b=open9();storageEv(b,KEY8,null,'{"v":8}');return b.toast().startsWith('An older version is open in another tab.');});
+T('S3: another tab removing the old copy, or putting the same copy back, does not warn',()=>{const b=open9();b.go('orders');const t0=b.toast();storageEv(b,KEY9,RAW9,null);storageEv(b,KEY9,null,RAW9);return b.toast()===t0&&!b.toast().includes('older version');});
+// nits
+T('Nit: a forced "Send on WhatsApp" with no job open is refused, never an error',()=>{const b=app();b.d.body.insertAdjacentHTML('beforeend','<a id="x" data-action="send-wa" href="#">x</a>');b.click('#x');return b.errs.length===0&&b.toast()==='Open the job first';});
+T('Nit: both WhatsApp links open with noopener noreferrer',()=>{const b=app();b.openOrder('WO-1043');b.click('[data-action="send-quote"]');const sq=b.$('#sqWa');return /\bnoreferrer\b/.test(b.$('#docShare').getAttribute('rel'))&&!!sq&&/\bnoopener\b/.test(sq.getAttribute('rel'))&&/\bnoreferrer\b/.test(sq.getAttribute('rel'));});
+T('Nit: the More sheet closes on a tap outside it, and that tap does nothing else',()=>{const b=app();b.click('#bottomNav [data-action="more-menu"]');const open=b.d.body.classList.contains('more-open');b.click('#v-dashboard [data-action="new-order"]');
+  return open&&!b.d.body.classList.contains('more-open')&&!b.modalOpen()&&b.$('#bottomNav [data-action="more-menu"]').getAttribute('aria-expanded')==='false';});
+T('Nit: a tap on a More item still goes there; More again closes it',()=>{const b=app();b.click('#bottomNav [data-action="more-menu"]');b.click('#moreSheet [data-view="reports"]');const went=b.$('#v-reports').classList.contains('active')&&!b.d.body.classList.contains('more-open');
+  b.click('#bottomNav [data-action="more-menu"]');b.click('#bottomNav [data-action="more-menu"]');return went&&!b.d.body.classList.contains('more-open');});
+// switching each rule off is one word in the code (owner: "if future dw then change back")
+const RULES='var INVOICE_RULES = {gstNo:true, custAddress:true};';
+T('Switch: GST no. off: no box, no check, and a rate above 0 prints "Tax invoice" again',()=>{if(!RAW.includes(RULES))return false;const raw=RAW.replace(RULES,'var INVOICE_RULES = {gstNo:false, custAddress:true};');
+  const b=app(null,{anon:true,raw});setupShop(b);b.setTab('general');b.click('[data-action="money-rules"]');const box=!!b.F('gstNo');b.F('taxRate').value='9';b.submit();const id=job(b);labour(b,100);payNow(b);const r=receipt(b,id);
+  return !box&&b.db().settings.money.taxRate===9&&r.title==='Tax invoice'&&!r.head.some(x=>/Reg\. No\./.test(x))&&r.warn.length===0;});
+T('Switch: address off: no box, nothing printed, and a saved address stays in the data',()=>{if(!RAW.includes(RULES))return false;const b=app();addCust(b,{name:'Keeps Addr',phone:'9311 0003',plate:'KPA 1 A'});const c=b.db().customers.find(x=>x.name==='Keeps Addr');editAddr(b,c.id,'5 Keep Road');
+  const raw=RAW.replace(RULES,'var INVOICE_RULES = {gstNo:true, custAddress:false};');const d=app(b.storage(),{raw});d.go('customers');d.click(`[data-action="open-customer"][data-id="${c.id}"]`);const shown=!!d.$('#panelBody .cust-addr');d.click('[data-action="edit-customer"]');const box=!!d.F('address');d.submit();
+  return !shown&&!box&&d.db().customers.find(x=>x.id===c.id).address==='5 Keep Road';});
+T('No script errors',()=>{const b=real(9);const id=job(b);labour(b,1000);payLater(b);receipt(b,id);b.click('[data-action="close-doc"]');quoteDoc(b,id);return b.errs.length===0;});
+
+// S1: Back with the browser's own history (history.back() and the real popstate), never made-up events.
+const tick=w=>new Promise(r=>w.setTimeout(r,0));
+const until=async(b,ok,max=300)=>{for(let i=0;i<max;i++){if(ok())return true;await tick(b.w);}return ok();};
+const layerOn=(b,k)=>k==='modal'?b.modalOpen():k==='doc'?b.$('#docWrap').classList.contains('open'):k==='panel'?b.$('#panel').classList.contains('open'):k==='more'?b.d.body.classList.contains('more-open'):false;
+// settled: the entry on top is a view's, or a layer that is open (what a user waits for between two presses)
+const settled=b=>{const s=b.w.history.state;return !(s&&s.nx&&s.nx!=='view'&&!layerOn(b,s.nx));};
+const back=async b=>{let popped=false;const f=()=>{popped=true;};b.w.addEventListener('popstate',f);b.w.history.back();await until(b,()=>popped);b.w.removeEventListener('popstate',f);await until(b,()=>settled(b));return popped;};
+const view=b=>(b.$('.view.active')||{dataset:{}}).dataset.view;
+TA('S1: close the job with its own ×, then one Back goes to the view before',async()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="close-panel"]');await until(b,()=>settled(b));const v0=view(b);await back(b);return v0==='orders'&&view(b)==='dashboard';});
+TA('S1: closing with × keeps the page where it is (our own step back is let pass)',async()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="close-panel"]');await until(b,()=>settled(b));const s=b.w.history.state;return view(b)==='orders'&&s&&s.nx==='view'&&s.v==='orders'&&!b.$('#panel').classList.contains('open');});
+TA('S1: Cancel a dialog over the job: Back closes the job, the next Back goes Home',async()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="edit-order"]');b.click('#modalForm [data-action="close-modal"]');await until(b,()=>settled(b));
+  await back(b);const a=!b.$('#panel').classList.contains('open')&&view(b)==='orders';await back(b);return a&&view(b)==='dashboard';});
+TA('S1: a dialog saved with its button (Edit details → Save): Back then closes the job',async()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="edit-order"]');b.F('mileage').value=String(Number(b.F('mileage').value)+5);b.submit();await until(b,()=>settled(b));const open=b.$('#panel').classList.contains('open')&&!b.modalOpen();
+  await back(b);const a=!b.$('#panel').classList.contains('open')&&view(b)==='orders';await back(b);return open&&a&&view(b)==='dashboard';});
+TA('S1: Send quote → Print opens the quote: one Back per layer (the quote, the job, then Home)',async()=>{const b=app();b.w.print=()=>{};b.openOrder('WO-1043');b.click('[data-action="send-quote"]');b.click('[data-action="send-print"]');await until(b,()=>settled(b));const doc=b.$('#docWrap').classList.contains('open');
+  await back(b);const a=!b.$('#docWrap').classList.contains('open')&&b.$('#panel').classList.contains('open');await back(b);const c=!b.$('#panel').classList.contains('open')&&view(b)==='orders';await back(b);return doc&&a&&c&&view(b)==='dashboard';});
+TA('S1: the More sheet closed by a tap outside it: Back then goes to the view before',async()=>{const b=app();b.go('orders');b.click('#bottomNav [data-action="more-menu"]');b.click('#v-orders .content, #v-orders h1, #v-orders');await until(b,()=>settled(b));await back(b);return view(b)==='dashboard'&&!b.d.body.classList.contains('more-open');});
+TA('S1: Back still closes the top layer when it was not closed by hand (dialog, then job, then Home)',async()=>{const b=app();b.openOrder('WO-1047');b.click('[data-action="edit-order"]');await back(b);const a=!b.modalOpen()&&b.$('#panel').classList.contains('open');await back(b);const c=!b.$('#panel').classList.contains('open')&&view(b)==='orders';await back(b);return a&&c&&view(b)==='dashboard'&&b.errs.length===0;});
+}
+
 // ============ REPORT ============
+// The waiting checks first, one at a time; then every window is closed so the run ends.
+(async()=>{
+for(const t of ASYNC){const mark=OPEN.length;if(process.env.TRACE)console.error('> '+t.section+' | '+t.name);
+  try{const r=await t.fn();results.push([t.section,t.name,r===false?'FAIL':'PASS','']);}catch(e){results.push([t.section,t.name,'FAIL',e.message]);}
+  finally{while(OPEN.length>mark){try{OPEN.pop().close();}catch(e){}}}}
+while(OPEN.length){try{OPEN.pop().close();}catch(e){}}
 let cur='';let pass=0,fail=0;
 for(const [s,n,r,e] of results){ if(s!==cur){console.log('\n'+s);cur=s;} console.log(`  ${r==='PASS'?'✓':'✗'} ${n}${e?'  ['+e+']':''}`); r==='PASS'?pass++:fail++; }
 console.log(SHARD[1]?`\nSHARD ${SHARD[0]}/${SHARD[1]}: ${pass} passed, ${fail} failed, ${results.length} checks`:`\nTOTAL: ${pass} passed, ${fail} failed, ${results.length} checks`);
 fs.writeFileSync(path.join(__dirname,SHARD[1]?`results-${SHARD[0]}.json`:'results.json'),JSON.stringify(results,null,1));process.exitCode=fail?1:0;
+})();

@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   U["Browser"] --> APP["index.html<br/>UI + logic + auth"]
-  APP --> LS[("Browser storage<br/>nexauto_demo_v9")]
+  APP --> LS[("Browser storage<br/>nexauto_demo_v10")]
   APP -. "optional, visitor's own key" .-> AI["Anthropic API"]
   APP -. "SRI-pinned" .-> CDN["Chart.js"]
   APP -. "SRI-pinned, fetched on first visit to Car view" .-> TJS["three.js r149"]
@@ -84,8 +84,9 @@ all three copies share one web address and so one browser storage — see
 
 | Key | Holds | Survives |
 |---|---|---|
-| `nexauto_demo_v9` | The entire database: staff, customers, orders, parts, movements, points, settings | Upgraded in place when the shape changes, never reseeded |
-| `nexauto_demo_v8` | The round-4 copy, read once and upgraded to v9, then left untouched as the rollback copy | Until removed in a later round |
+| `nexauto_demo_v10` | The entire database: staff, customers (with their contacts), orders, parts, movements, points, settings (since round 6) | Upgraded in place when the shape changes, never reseeded |
+| `nexauto_demo_v9` | The round-5 copy, read once and upgraded to v10, then left untouched as the rollback copy. If a tab still on the round-5 build writes it, the new build says "An older version is open in another tab. Close it." (round 6 fixes) | Until an owner removes it (Settings → General) |
+| `nexauto_demo_v8` | The round-4 copy, read once (when there is no v9 copy) and upgraded to v10, then left untouched | Until an owner removes it (Settings → General) |
 | IndexedDB `nexauto_photos` | Check-in and inspection photos (1024 px JPEG, ≤400 KB each); jobs keep only their ids | Until removed, the workshop is replaced, or the browser's data is cleared |
 | `nexauto_session` | `{userId, at, remember}` — in `localStorage` if "keep me signed in", else `sessionStorage` | 12 hours by default, configurable |
 | `nexauto_lockouts` | Failed sign-in counters per username | Until cleared or expired |
@@ -95,7 +96,9 @@ all three copies share one web address and so one browser storage — see
 **Bump `KEY` and `DB.v` together whenever the seed gains a field that the code
 cannot do without.** A field that is optional and falls back when absent needs
 no bump, and must not get one, because a bump wipes every returning visitor's
-data. The car view's fields are all of that kind: `settings.schedule` falls back
+data. The customer's `address`, the payment's `taxLabel` and `gstNo`, and
+`settings.money.gstNo` (round 6 fixes) are of that kind: the v10 upgrade fills
+`address` with `""`, and a bill without the other two reads today's settings. The car view's fields are all of that kind: `settings.schedule` falls back
 to the default schedule (and an item's `part` to its default's), `settings.areaWords`,
 `.numbering` and the paperwork wording fall back to their defaults, and a
 vehicle's `color`, `photo` and `service` and a part's `zone` are left out when

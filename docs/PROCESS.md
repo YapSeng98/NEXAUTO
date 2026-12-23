@@ -33,16 +33,20 @@ flowchart TD
 
 | From → to | Rule | Message if blocked |
 |---|---|---|
-| Check in | Unique phone for a new customer, unique plate for a new vehicle | Names the existing customer or plate owner |
+| Check in | Search first: the new-customer form opens only with **New customer** (round 6) | "Find the customer first: search by name, phone or plate, or tap New customer." |
+| Check in | Unique plate for a new vehicle. A phone already on another customer only warns (a family, a company); pressing Check in again saves | Names the plate owner, or "Check: 9123 4567 is also on …" |
 | Check in | The vehicle has no other open job | Names the open job |
 | Check in | Mileage is at least the last recorded mileage | Shows the last mileage |
 | Inspection → Quotation | Every checklist point is marked | "Check all N remaining items first" |
 | Quotation → Sent | At least 1 line item | "Add at least one item before sending" |
 | Quotation → Sent | No line is still waiting on a price | "N items still need a price" |
+| Quotation → Sent | The person has `edit`; sent on WhatsApp, as a printed/PDF copy, or marked as sent (given in person) | "Ask an advisor to send the quote" |
+| Sent → Approved | The quote is within its valid days from when it was sent; past that, "Expired on …" and a question before approving | "This quote expired on …" |
 | Sent → Approved or Declined | The person has the `approve` flag | Buttons hidden; forcing one is refused |
 | Sent → In service | Enough available stock for every part | "Only N available for part. Raise a purchase order first." |
-| In service → Awaiting payment | The technician marks the work done | — |
+| In service → Awaiting payment | The technician marks the work done, only while in service | "Work can be marked done only while the job is in service" |
 | Awaiting payment → Completed | No unapproved extra work, and the order has at least 1 item | Payment button hidden or blocked |
+| Completed | A receipt (no GST), tax invoice (GST charged and the GST registration no. set) or invoice (money not in yet) can be printed or sent on WhatsApp. GST charged with no number prints as a receipt or invoice, with a note on screen, until the number is set; then it prints as a tax invoice, bills paid before included. Take payment warns while GST is charged with no number (the payment saves as usual). A tax invoice over $1,000 incl. GST with no customer address warns on screen. A paid job's lines can't be removed | Needs `price` |
 
 ### Quote rules
 

@@ -1,6 +1,6 @@
 # Test report
 
-**Result: 1112 of 1112 checks passed.**
+**Result: 1241 of 1241 checks passed.**
 
 The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in through the real login form, clicks through each process as each role, and checks both what's on screen and the saved data. Run it with `npm install && npm test`.
 
@@ -96,6 +96,65 @@ The suite (`tests/suite.js`) loads `index.html` in a simulated browser, signs in
 | Round 5: inspection photos, and no change once finished | 11 | 11 |
 | Round 5: Add part from the list, two suppliers, IO number | 10 | 10 |
 | Round 5: revenue before GST, GST on its own | 5 | 5 |
+| Round 6: the toast never takes a tap; one purchase order per supplier | 9 | 9 |
+| Round 6: phone fields, check-in, one name each, Labour | 10 | 10 |
+| Round 6: Send quote on WhatsApp or print, marked sent | 8 | 8 |
+| Round 6: receipt or tax invoice after payment | 8 | 8 |
+| Round 6: part short of stock warns; new workshop wording | 5 | 5 |
+| Round 6: several contacts per customer; v9 upgrades to v10 | 20 | 20 |
+| Round 6: QA shoulds and nice items, tab bar, labels | 23 | 23 |
+| Round 6 fixes: quotation of an unpaid bill, GST no., address, Total incl. GST, what a bill keeps, paid lines, Back, old tab, nits, GST no. ruling | 46 | 46 |
+
+## GST no. ruling (Accountant, 23 December)
+
+A bill paid while no GST registration no. was set (stored `gstNo` `""`) prints as a receipt
+or invoice with the note, and as a tax invoice with the number once it is set; its rows stay
+the same ($100, GST 9% $9, Total incl. GST $109) and nothing is written back. Take payment
+warns while GST is charged with no number ("an invoice" when the money has not arrived), and
+says nothing with a number, at rate 0, or with the rule switched off; the payment it saves is
+the same as one taken with the number, bar the number. One check replaced by five; 1241 in
+all. On the build before (3c23780c) 4 of them fail and the "no warning" check passes (what
+must not move); log in `.claude/team/qa/fail-before/round6-gstno/`.
+
+## Round 6 fixes (code review, money check and owner answers of 23 December)
+
+46 new checks (4 in section 94, 42 in section 96); 1237 in all. On the round-6 build before
+the fixes (7f3ef160) 34 of them fail and 12 pass (what must not move: a settled bill's
+quotation says Paid, rate 0 needs no number, a paid job draws no bin, the bin still works on an
+open quote, removing or putting back the old copy is not a warning, a More item still opens its
+page, Back with nothing closed by hand, and the v9 copy, a failed removal and check-in's
+"press again" from the reviewer's probes). Three existing checks changed on purpose and fail
+on 7f3ef160: "upgrading twice changes nothing" now also saves again and needs every customer's
+`address`; the two receipt checks read "Total incl. GST". In all, 37 of 1237 fail on
+7f3ef160; log in `.claude/team/qa/fail-before/round6-fixes/`.
+
+Section 96 checks Back with the browser's own history: `history.back()` and the real
+popstate, waited for (no fixed waits), never a made-up event. These checks run one at a
+time after the others, before the report. Three check names that had come to prove less than
+they said now check what they say (a phone already on file warns and saves nothing yet; the
+Add part button is shown).
+
+Existing checks changed on purpose: the checks that set a tax rate through Money and quotes
+also fill in a GST registration no. (the build refuses a rate above 0 without one).
+
+
+
+79 new checks in sections 89 to 95; 1191 in all. On the round-5 build (ad99e12d) 68 of
+them fail and 11 pass (what must not move: a plain New PO, the 10 service names, a v9
+workshop's items and stock, the same number twice on one customer, an approval answered
+"Yes"); log in `.claude/team/qa/fail-before/round6/`. A real v9 save made by the round-5
+build through its own forms (`tests/fixtures/v9-ad99e12d.json`: a person with one number, a
+company with a contact person and two numbers) opens on v10 with the same items, payments and
+stock, and its v9 copy is left byte for byte. One headless Chrome checked the toast over a
+dialog's Cancel and Add to quote by a real hit test at 360, 390 and 1366 (blocked at 360 and 390
+on ad99e12d, clear now), 16 px / 44 px fields, the 5-tab bar and More, no sideways scroll at
+360 (including a job open over Orders), Send quote and the receipt at 390 and 1366.
+
+Existing checks changed only where the round changes behaviour: Send quote now opens a choice
+(the tests take Mark as sent), check-in opens on search (the tests tap New customer), a number
+on another customer warns instead of refusing, `contacts` instead of `phones`/`contact`, the
+v10 key, "Labour", Home/Stock, the phone tab bar of 5, advisors reaching Add part, and the
+Create form's wording.
 
 ## Round 5 (owner's list of 18 December)
 

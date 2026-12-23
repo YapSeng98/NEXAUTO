@@ -11,14 +11,14 @@ Workshop operations app for auto repair shops. It covers vehicle check-in, inspe
 | Module | What you can do |
 |---|---|
 | Sign in | Each user has their own username and password, with a lockout after five failed attempts and a session that can be remembered or not |
-| Dashboard | Opens on a dark studio with the car that most needs attention, drawn in 3D in its own paint and plate (on a wide screen), an **On track** gauge — the share of open jobs still moving — and every car in the workshop with the step it is on. Below it, what needs doing now — revenue today, stalled jobs, the pipeline, follow-ups, low stock, quick actions — and **how the workshop is doing** over 7 days, 30 days, 90 days or 6 months: each headline figure against the period before with a trend line (revenue, profit, jobs, average job, check-ins, quote approval, check-in to paid, new customers), a revenue or jobs chart with its figures as a table, the job flow from check-in to paid, where the money comes from, the team, customer cars due for service with the ones to call first, customers new and returning, and the busiest days. Every role gets it, cut to what that role may see: a technician sees their own jobs and no money |
+| Home | Opens on a dark studio with the car that most needs attention, drawn in 3D in its own paint and plate (on a wide screen), an **On track** gauge — the share of open jobs still moving — and every car in the workshop with the step it is on. Below it, what needs doing now — revenue today, stalled jobs, the pipeline, follow-ups, low stock, quick actions — and **how the workshop is doing** over 7 days, 30 days, 90 days or 6 months: each headline figure against the period before with a trend line (revenue, profit, jobs, average job, check-ins, quote approval, check-in to paid, new customers), a revenue or jobs chart with its figures as a table, the job flow from check-in to paid, where the money comes from, the team, customer cars due for service with the ones to call first, customers new and returning, and the busiest days. Every role gets it, cut to what that role may see: a technician sees their own jobs and no money |
 | Orders | Check in vehicles (search the customer by name, company, any phone number, plate or chassis no., or add a new one; take photos of the car as it came in), inspection (a photo for every item marked Attention or Problem, up to 3 an item; once finished it can't be changed), build and send quotes (Add part and Add labor fill the price from the list and let you change it for this job only, with remarks and "Others (not in the list)"; an empty or $0 price means it still needs a price), a printable customer quotation, approve or decline, extra-work approval, payment (customers can use their points), shared job notes |
 | Money owed | Jobs closed on a promise to pay — what is outstanding, for how long, and a button to confirm it arrived |
-| Inventory | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history. **Add part** searches the parts list: pick a part to add stock, or the same name from another supplier becomes its own line. The supplier's invoice (IO) number is optional when stock comes in or a purchase order is received, and shows in the stock history |
-| Customers | Customer profiles (a person, or a company with a contact person), up to 5 phone numbers each (the first is the main one), multiple vehicles with a chassis no., a photo and paint colour, points earned at each check-in once the workshop turns them on, service history, lifetime spend, follow-ups raised by the app or added by hand (an insurance or road tax renewal, a promised call). A plate already on file is refused, however it is spaced; a phone number is one number with or without spaces or the workshop's country code (+65 8101 1001 = 8101 1001), and search finds it either way |
+| Stock | Parts with photos, on-hand, reserved and available stock, stock adjustments, purchase orders, receiving, suppliers, stock history. **Add part** searches the parts list: pick a part to add stock, or the same name from another supplier becomes its own line. The supplier's invoice (IO) number is optional when stock comes in or a purchase order is received, and shows in the stock history |
+| Customers | Customer profiles (a person, or a company with a contact person), up to 5 contacts each, a name and a phone, for everyone who brings the car in (the first is the main one; check-in finds the car by any of them; a number already on another customer warns, then saves), multiple vehicles with a chassis no., a photo and paint colour, points earned at each check-in once the workshop turns them on, service history, lifetime spend, follow-ups raised by the app or added by hand (an insurance or road tax renewal, a promised call). A plate already on file is refused, however it is spaced; a phone number is one number with or without spaces or the workshop's country code (+65 8101 1001 = 8101 1001), and search finds it either way |
 | Car view | The customer's own car in 3D — one model for every car, in its own paint and number plate — read three ways: **Inspection** (each area coloured by the job's checklist), **Service life** (every maintenance item, most urgent first, with where it is on the car; pick one and that exact part lights up and the camera goes to it) and **Parts in stock** (what you keep for each area). Put anything due on the quote in one click; print a **health report** for the customer |
 | Insights | Jobs that have stalled and why, stock to reorder with suggested quantities, customers worth calling, and an optional Ask-anything panel |
-| Reports | Revenue (before GST, with the GST collected on its own line) over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labor, completed jobs and revenue per technician |
+| Reports | Revenue (before GST, with the GST collected on its own line) over 7 days, 30 days or 6 months, gross profit and margin, average ticket, quote approval rate, parts vs labour (with a line on what discounts and points took off, so it adds up to revenue), completed jobs and revenue per technician |
 | Settings | Five tabs — General (light or dark theme for this device, following the system unless you pick one; workshop name and details, the wording on the quotation and health report, job and PO numbering, brand colour, currency, tax, the country code for phone numbers, discount cap, quote validity, customer points (off until you set points per check-in and the value of a point), **Clear test data** to start clean while keeping the setup, and Reset demo data; in a workshop of your own these read **Clear jobs and customers** and **Load the demo**), Users (staff and sign-in policy), Roles (what each role may do), Lists (services and labour prices, service schedule with where each item is on the car, the words for each area of the car in any language, inspection checklist, payment methods, part categories, adjustment reasons, customer tiers, follow-up reasons), Timing (follow-ups, stalled-job thresholds, stock planning and cover, when a part turns amber on the car view, when a mileage reading counts as old, who counts as a lapsed regular) |
 
 ## Signing in
@@ -117,6 +117,28 @@ row is fixed at everything so nobody can lock themselves out.
 
 Full details: [docs/ROLES.md](docs/ROLES.md)
 
+## Round 6 (2026-12-21)
+
+- **Check in** is the one name for booking a car in (Home, Orders and the customer's own "Check in Tan's car"). The dialog opens on a search; the new-customer form opens only with **New customer**, so nobody is typed in twice.
+- **Send quote** really sends it: **Send on WhatsApp** (a message with the job no. and the total, to the contact you pick) or **Print or save as PDF**, or **Mark as sent** for a quote given in person. The quote is valid for the set days from when it was sent; past that it shows **Expired on …** and approving it asks first. The buttons read **Customer approved** and **Customer declined**.
+- **Receipt / Tax invoice** after payment: what was paid, how and when, the lines, discount, GST and total, with the workshop's details. Print it or send it on WhatsApp. A paid job's quotation no longer says "Valid until". (Since the round 6 fixes, "Tax invoice" needs the GST registration no.: see below.)
+- **A part short of stock warns** when it is picked and on the quote line ("Only 0 in stock").
+- **Reorder low stock** and **Draft purchase order** make one order per supplier. A part nobody has counted yet shows "Not counted yet", not "Reorder".
+- Phone: fields are 16 px and 44 px tall (no iOS zoom), the tab bar is **Home, Orders, Customers, Stock, More**, the four quick actions come first on Home, and messages appear at the top and never block a button. **Back** closes the open dialog or job, then goes to the screen before, inside the app.
+- **Labour** is spelled one way everywhere. Advisors reach **Stock → Add part** to add stock that came in.
+
+## Round 6 fixes (2026-12-23)
+
+- **GST registration no.** has its own box in **Settings → General → Money and quotes**. A tax rate above 0 is refused until it is filled in (only a GST-registered business may charge GST). The document is titled **Tax invoice** only when the bill has GST and a number; it prints "GST Reg. No.: …" under the workshop's address. A bill with GST but no number prints as a **Receipt** (or **Invoice** while money is owed), with a note on screen only; once the number is set, that bill prints as a **Tax invoice** with it (its figures never change). While GST is charged with no number, **Take payment** says so under Amount due (a warning only: the payment saves as usual). The old "Registration no." box is now **Business registration no. (UEN)** and prints as typed.
+- **Customer address (optional)** in Add customer, Edit customer and check-in's new customer. It prints under the name on the receipt or invoice. A tax invoice over $1,000 including GST with no address shows a warning on screen (IRAS asks for the address on those).
+- On a bill with GST the total reads **Total incl. GST**.
+- **A bill keeps what was true when it was paid**: the rate, the tax name and the GST no. are saved with the payment, so renaming the tax or changing the number later leaves old invoices as they were. A bill paid while no number was set reads today's number.
+- A quotation of a bill whose money has not arrived says **Invoiced <date>, not paid yet**, never "Paid".
+- A paid job's lines can't be removed, even by a forced click.
+- **Back** works on the first press after closing something with its own button (×, Cancel, Save, a tap outside). The **More** sheet closes on a tap outside it.
+- A tab still open on an older version warns: **"An older version is open in another tab. Close it."**
+- The owner switches the two tax invoice rules off in one place if they are not wanted later (`INVOICE_RULES` in `index.html`); nothing saved is lost.
+
 ## Work order process
 
 ```mermaid
@@ -139,8 +161,8 @@ Full details: [docs/PROCESS.md](docs/PROCESS.md)
 1. Sign in as **alex.tan / owner123** (Owner), then open **Orders → WO-1047** (the BMW).
 2. Start the inspection, mark all 10 items, and set one to **Problem**. Then finish the inspection.
 3. In **Quote and items**, click **Add to quote** on the finding, add a part, then
-   **+ Labor** and pick a service — it arrives already priced from your list. Send the quote.
-4. Click **Approved**. Parts are now reserved (check **Inventory**).
+   **+ Labour** and pick a service — it arrives already priced from your list. Click **Send quote**, then **Mark as sent** (or send it on WhatsApp).
+4. Click **Customer approved**. Parts are now reserved (check **Stock**).
 5. Add another part. It's flagged **Needs approval** and blocks payment until you approve it.
 6. Mark the work done. The job moves to **Awaiting payment** — finished, waiting to be collected.
 7. Take payment. Answer **Has the money arrived?** with **No** and the job still closes, but
@@ -180,7 +202,7 @@ docs/
   RELEASES.md         Development, UAT and production: branches, approval, one-time GitHub settings
   SCALE.md            Big companies and many users: load balancing, pooling, replicas,
                       what happens when the database or the network fails, measured limits
-  TEST_REPORT.md      Results of the 1112 automated checks
+  TEST_REPORT.md      Results of the 1241 automated checks
 .github/workflows/
   deploy.yml          Tests, then publishes dev and UAT at once and production after approval
   tests.yml           Tests every pull request into uat or main
@@ -200,7 +222,7 @@ npm install
 npm test
 ```
 
-The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 1112 passed, 0 failed`. It runs in three parts, each in a fresh process, because one process holding every simulated window runs out of memory; `SHARD=2/3 node tests/suite.js` runs one part on its own.
+The suite loads `index.html` in a simulated browser, signs in through the real login form, and clicks through every process as each role. It ends with `TOTAL: 1241 passed, 0 failed`. It runs in three parts, each in a fresh process, because one process holding every simulated window runs out of memory; `SHARD=2/3 node tests/suite.js` runs one part on its own.
 
 ## Making it your own
 
@@ -209,13 +231,13 @@ all of this in **Settings**, and it takes effect immediately:
 
 | Tab | What you control | Who |
 |---|---|---|
-| General | The workshop's name, its address, phone and registration number (all printed on the quotation), the brand colour, and the money rules — currency, tax, the country code phone numbers are matched with (+65 unless changed), how much an advisor may discount without asking, and how long a quote stays valid | Owner, except the money rules which a manager may set too |
+| General | The workshop's name, its address, phone and business registration no. (UEN) (all printed on the quotation), the brand colour, and the money rules — currency, tax and the GST registration no. (needed before any tax is charged), the country code phone numbers are matched with (+65 unless changed), how much an advisor may discount without asking, and how long a quote stays valid | Owner, except the money rules which a manager may set too |
 | Users | Who works here, their role and credentials; and how long a session lasts before it expires | Owner |
 | Roles | What each role is allowed to do, as a tick-box matrix | Owner |
 | Lists | **Services and labour prices**, plus the inspection checklist, payment methods, part categories, stock adjustment reasons and customer tiers | Owner or manager |
 | Timing | When follow-ups are due, how many days a job can sit before it is flagged amber then red, and the window the reorder suggestions are calculated over | Owner or manager |
 
-Suppliers are maintained in **Inventory → Suppliers**, behind their own
+Suppliers are maintained in **Stock → Suppliers**, behind their own
 permission. Everyone can read the list; only the roles you allow can change it.
 
 Two rules make this safe to change while the shop is running:
@@ -227,7 +249,8 @@ Two rules make this safe to change while the shop is running:
 - **Tax is off until you turn it on.** The rate defaults to zero, and at zero
   there is no tax line anywhere. Above zero it is worked out on the discounted
   amount and shown separately to the customer. Profit and margin are always
-  calculated *before* tax, because the tax was never the shop's money.
+  calculated *before* tax, because the tax was never the shop's money. A rate
+  above zero needs the GST registration no. first.
 
 ## Ask-anything panel (optional)
 
@@ -264,7 +287,7 @@ the visitor controls. Specifically:
   password digest is a demo placeholder, not a password hash.
 - **Data lives in the browser**, so nothing is shared between devices or staff.
 - **Photos stay on the device that took them** (in the browser's own photo store) until the online database is connected. Clearing the browser's data or losing the device loses them, and another device doesn't see them.
-- **No invoice numbering, GST, deposits or partial payments yet.**
+- **No deposits or partial payments yet.** A paid job prints a receipt (a tax invoice when GST is charged and the GST registration no. is set) numbered with its job no.
 - **The 3D car is one model for every car.** It is drawn in the customer's paint colour,
   with their plate, and shows where each maintained part sits. Turning one photo into a true
   model of a specific car needs a server-side AI service, which a static page cannot hold.

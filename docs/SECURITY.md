@@ -94,7 +94,7 @@ what a customer already agreed to.
 
 ### C2. The whole database is user-writable
 
-`localStorage["nexauto_demo_v9"]` holds orders, payments, stock, costs and the
+`localStorage["nexauto_demo_v10"]` holds orders, payments, stock, costs and the
 staff table. Confirmed readable and editable from the page context. A user can:
 
 - set their own `role` to `"owner"` and reload,
@@ -278,6 +278,9 @@ here they do not:
   the workshop name, the editable lists and every field on the quotation
   document. Checks store `<img src=x onerror=...>` as a note, a workshop name and
   a customer name, and assert no element is created in any of the three.
+- **WhatsApp links open with `rel="noopener noreferrer"`** (round 6 fixes), so
+  wa.me gets neither a handle on the app's tab nor the page address. The
+  message holds only the customer's name, the job no., the plate and the amount.
 - **The AI payload is filtered by role before it leaves.** A technician's request
   carries only their own jobs and no money fields at all. That is the one place
   in the app where a permission actually withholds data rather than hiding it.
